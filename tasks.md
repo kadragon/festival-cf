@@ -1,6 +1,6 @@
 # Tasks
 
-_No active sprint. Items queued in `backlog.md`._
+_No active sprint. Track queued work in GitHub issues labeled `task-queue`._
 
 ## Review Backlog
 
@@ -30,4 +30,4 @@ _No active sprint. Items queued in `backlog.md`._
 
 ### Out of scope (noted, not actioned)
 
-- Dependabot open alert: `esbuild` (GHSA-g7r4-m6w7-qqqr, low, `>= 0.27.3, < 0.28.1`) — transitive dep, not in any PR backlog. Add to `backlog.md` if you want it tracked.
+- Dependabot open alert: `esbuild` (GHSA-g7r4-m6w7-qqqr, low, `>= 0.27.3, < 0.28.1`) — transitive dep, not tracked in a GitHub issue labeled `task-queue`. Create one if you want it tracked.

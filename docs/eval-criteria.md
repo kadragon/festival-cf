@@ -91,6 +91,6 @@ Any golden-principle violation (criterion 2 = 1) fails the sprint regardless of 
 3. Run the CI gate (`pnpm exec tsc --noEmit && pnpm test && pnpm build:worker`); exercise via `pnpm preview` or code review.
 4. List specific findings (pass/fail per contract item) **before** assigning any score — evidence first.
 5. Grade each criterion independently; do not average away a hard-gate failure.
-6. Below threshold → findings become `tasks.md` Review Backlog items → fix → re-evaluate once.
+6. Below threshold → track findings in GitHub issues labeled `task-queue` → fix → re-evaluate once.
 
 Be skeptical by default: hunt for what breaks, not what works. Do not identify a defect and then talk yourself out of it — a found-then-downgraded bug stays a fail.

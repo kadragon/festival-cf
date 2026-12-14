@@ -41,16 +41,16 @@ For changes spanning ≥3 directories or introducing new data flows:
 
 1. Write `docs/design/{feature}.md` — user stories, tech design, phased list.
 2. Review with user. Do not proceed until approved.
-3. Add `backlog.md` items from approved spec.
+3. Add GitHub issues labeled `task-queue` from the approved spec.
 
 ## `sweep` — Garbage Collection
 
 Run between features:
 
-1. Review `backlog.md` — prune done items, re-prioritize.
+1. Review open GitHub issues labeled `task-queue` — close completed items and re-prioritize.
 2. Check for stale `docs/` (docs that contradict code).
 3. Run `npx tsc --noEmit` — catch silent drift.
-4. Add findings as `[doc]`, `[debt]`, or `[harness]` items in `backlog.md`.
+4. Track findings in GitHub issues labeled `task-queue` with `[doc]`, `[debt]`, or `[harness]` prefixes.
 
 ## `explore` — Research
 
