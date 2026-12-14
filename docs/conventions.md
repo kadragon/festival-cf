@@ -16,7 +16,7 @@ Only documents what TypeScript strict mode and Tailwind do NOT already catch.
 ## Error Handling
 
 - **Every fetch must check `res.ok`** before `.json()`. Non-200 from TourAPI returns HTML; `.json()` throws silently.
-- **Never swallow unknown errors** — `catch (e) { console.warn(...) }` at minimum. Empty `catch {}` blocks are prohibited (existing `readEnv` catch is documented debt in `backlog.md`).
+- **Never swallow unknown errors** — `catch (e) { console.warn(...) }` at minimum. Empty `catch {}` blocks are prohibited.
 - **Propagate errors up** to the closest `error.tsx` boundary or route handler 500 response; don't swallow and return empty arrays silently.
 
 ## Async Patterns
