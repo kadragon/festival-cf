@@ -1,10 +1,9 @@
-import { ExternalLink, Phone, MapPin, Clock, User, Star } from 'lucide-react'
-import { type DetailCommon, type DetailIntro } from '@/lib/tourApi'
+import { ExternalLink, Phone, MapPin, Clock, Star } from 'lucide-react'
+import { type FestivalDetail } from '@/lib/tourApi'
 import { formatDate } from '@/lib/date'
 
 interface Props {
-  common: DetailCommon
-  intro: DetailIntro | null
+  common: FestivalDetail
 }
 
 function Row({ label, value, icon: Icon }: { label: string; value: string; icon?: React.ElementType }) {
@@ -24,60 +23,27 @@ function Row({ label, value, icon: Icon }: { label: string; value: string; icon?
   )
 }
 
-export default function InfoTable({ common, intro }: Props) {
+export default function InfoTable({ common }: Props) {
   const mapUrl =
     common.mapx && common.mapy
-      ? `https://map.kakao.com/link/map/${encodeURIComponent(common.title ?? '')},${common.mapy},${common.mapx}`
+      ? `https://map.kakao.com/link/map/${encodeURIComponent(common.title)},${common.mapy},${common.mapx}`
       : null
-
-  const homepageMatch = common.homepage?.match(/href="([^"]+)"/)
-  const homepageUrl =
-    homepageMatch?.[1] ?? (common.homepage?.startsWith('http') ? common.homepage : null)
 
   return (
     <div className="rounded-md border-2 border-ink/20 bg-card p-4 shadow-[4px_5px_0_rgba(33,26,16,0.14)] lg:sticky lg:top-24">
       <h2 className="mb-2 border-b-2 border-ink pb-2 font-display text-lg text-ink">행사 정보</h2>
       <div>
-        {intro?.eventstartdate && (
+        {common.eventstartdate && (
           <Row
             label="기간"
-            value={`${formatDate(intro.eventstartdate)} — ${formatDate(intro.eventenddate)}`}
+            value={`${formatDate(common.eventstartdate)} — ${formatDate(common.eventenddate)}`}
             icon={Clock}
           />
         )}
-        {intro?.eventplace && <Row label="행사장" value={intro.eventplace} icon={MapPin} />}
-        {common.addr1 && (
-          <Row
-            label="주소"
-            value={[common.addr1, common.addr2].filter(Boolean).join(' ')}
-            icon={MapPin}
-          />
-        )}
-        {intro?.usetimefestival && (
-          <Row label="이용 요금" value={intro.usetimefestival} icon={Star} />
-        )}
-        {intro?.playtime && <Row label="공연 시간" value={intro.playtime} icon={Clock} />}
-        {intro?.agelimit && <Row label="관람 연령" value={intro.agelimit} icon={User} />}
-        {intro?.discountinfofestival && (
-          <Row label="요금" value={intro.discountinfofestival} icon={Star} />
-        )}
-        {intro?.sponsor1 && (
-          <Row
-            label="주최"
-            value={[intro.sponsor1, intro.sponsor1tel].filter(Boolean).join(' ')}
-            icon={User}
-          />
-        )}
-        {intro?.sponsor2 && (
-          <Row
-            label="주관"
-            value={[intro.sponsor2, intro.sponsor2tel].filter(Boolean).join(' ')}
-            icon={User}
-          />
-        )}
-        {common.tel && <Row label="문의" value={common.tel} icon={Phone} />}
-        {intro?.bookingplace && <Row label="예매처" value={intro.bookingplace} />}
-        {intro?.program && <Row label="주요 프로그램" value={intro.program} />}
+        <Row label="행사장" value={common.addr2} icon={MapPin} />
+        <Row label="주소" value={common.addr1} icon={MapPin} />
+        <Row label="이용 요금" value={common.price} icon={Star} />
+        <Row label="문의" value={common.tel} icon={Phone} />
       </div>
 
       <div className="mt-3 space-y-2">
@@ -92,9 +58,9 @@ export default function InfoTable({ common, intro }: Props) {
             지도에서 보기
           </a>
         )}
-        {homepageUrl && (
+        {common.homepage && (
           <a
-            href={homepageUrl}
+            href={common.homepage}
             target="_blank"
             rel="noopener noreferrer"
             className="flex w-full items-center justify-center gap-2 rounded-md border-2 border-ink bg-vermilion py-2.5 font-mono text-xs font-bold uppercase tracking-wide text-paper shadow-[3px_3px_0_var(--color-ink)] transition hover:bg-vermilion-deep"

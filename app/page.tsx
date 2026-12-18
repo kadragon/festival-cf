@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { fetchFestivalList } from '@/lib/tourApi'
-import { todayStr, daysAgoStr, endOfWeekStr, weekendRange } from '@/lib/date'
+import { todayStr, endOfWeekStr, weekendRange } from '@/lib/date'
 import { filterWeekendVisit, splitFestivalTiers } from '@/lib/festivals'
 import FestivalGrid from '@/components/FestivalGrid'
 import AreaFilter from '@/components/AreaFilter'
@@ -14,31 +14,26 @@ async function FestivalSection({ area }: { area: string }) {
   const today = todayStr()
   const weekend = endOfWeekStr()
 
-  const [ongoingRes, upcomingRes] = await Promise.all([
-    fetchFestivalList({
-      eventStartDate: daysAgoStr(180),
-      areaCode: area || undefined,
-      pageNo: 1,
-      numOfRows: 50,
-    }),
-    fetchFestivalList({
-      eventStartDate: today,
-      areaCode: area || undefined,
-      pageNo: 1,
-      numOfRows: 20,
-    }),
-  ])
+  let result
+  try {
+    result = await fetchFestivalList(area)
+  } catch (err) {
+    console.warn('[FestivalSection]', err instanceof Error ? err.name : 'Request failed')
+    return (
+      <div role="alert" className="py-16 text-center">
+        <p className="mb-4 font-serif text-lg">행사 목록을 불러오지 못했습니다.</p>
+        <a className="text-vermilion underline" href={area ? `/?area=${encodeURIComponent(area)}` : '/'}>
+          다시 시도하기
+        </a>
+      </div>
+    )
+  }
 
-  const { ongoing, thisWeekend, upcoming } = splitFestivalTiers(
-    ongoingRes.items,
-    upcomingRes.items,
-    today,
-    weekend
-  )
+  const { ongoing, thisWeekend, upcoming } = splitFestivalTiers(result.items, today, weekend)
 
   const weekendDates = weekendRange()
   const weekendVisitItems = filterWeekendVisit(
-    [...ongoingRes.items, ...upcomingRes.items],
+    result.items,
     weekendDates.saturday > today ? weekendDates.saturday : today,
     weekendDates.sunday
   )
@@ -49,7 +44,7 @@ async function FestivalSection({ area }: { area: string }) {
       ongoingItems={ongoing}
       thisWeekendItems={thisWeekend}
       upcomingItems={upcoming}
-      initialHasMore={upcomingRes.totalCount > 20}
+      initialHasMore={result.hasMore}
       area={area}
       weekendVisitItems={weekendVisitItems}
       weekend={weekendDates}
@@ -84,7 +79,7 @@ export default async function Home({ searchParams }: Props) {
             <br className="hidden sm:block" /> 한 면에 펼쳐 모았습니다.
           </p>
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
-            TourAPI v2 · 한국관광공사
+            한국문화정보원 · 문화포털
           </p>
         </div>
       </div>
