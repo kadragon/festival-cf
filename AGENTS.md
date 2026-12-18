@@ -1,6 +1,6 @@
 # Festival Korea Agent Rules
 
-Next.js 16 (App Router) + Cloudflare Workers app — Korean festival data from TourAPI v2.
+Next.js 16 (App Router) + Cloudflare Workers app — Korean festival data from KCISA cultureinfo.
 
 ## Docs Index
 
@@ -15,8 +15,8 @@ Next.js 16 (App Router) + Cloudflare Workers app — Korean festival data from T
 ## Golden Principles
 
 1. **API keys never in source** — `DATA_GO_KR_APIKEY`, `OPEN_DATA_X_API_KEY` always from env. Committing either key is an immediate security incident.
-2. **All TourAPI calls through `lib/tourApi.ts`** — No direct fetch to `apis.data.go.kr` from components, pages, or route handlers.
-3. **`res.ok` check before `.json()`** — Every fetch in `lib/tourApi.ts` must verify HTTP status; non-200 returns HTML, `.json()` throws.
+2. **All KCISA calls through `lib/tourApi.ts`** — No direct fetch to `apis.data.go.kr` from components, pages, or route handlers.
+3. **`res.ok` check before parsing XML** — Every fetch in `lib/tourApi.ts` must verify HTTP status; errors can contain HTML.
 4. **Server components by default** — `"use client"` only for browser APIs or event handlers; never for data fetching.
 5. **Agent Integrity Principle** — Value not read from a file or command output this session → write `[unknown — read {source} to verify]`. Never guess port numbers, env var names, API paths, field names, or version strings.
 
@@ -37,7 +37,7 @@ Next.js 16 (App Router) + Cloudflare Workers app — Korean festival data from T
 
 ## Working with Existing Code
 
-- `lib/tourApi.ts` wraps all TourAPI calls; dual-runtime env reading (CF `getCloudflareContext` + `process.env`)
+- `lib/tourApi.ts` wraps all KCISA calls; dual-runtime env reading (CF `getCloudflareContext` + `process.env`)
 - `components/` are server components by default — check for `"use client"` before assuming browser context
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `postcss.config.mjs` + CSS `@import`
 - `pnpm preview` builds + runs Workers runtime locally on `http://localhost:8787`

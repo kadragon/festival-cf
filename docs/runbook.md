@@ -7,7 +7,7 @@
 - Node.js 20+ (`node --version`)
 - pnpm (`pnpm --version`)
 - Cloudflare account + Wrangler auth (`wrangler whoami`)
-- TourAPI key from data.go.kr
+- Service key activated for [KCISA dataset 15138937](https://www.data.go.kr/data/15138937/openapi.do)
 
 ### Setup
 
@@ -39,7 +39,7 @@ cp .dev.vars.example .dev.vars
 npx tsc --noEmit
 ```
 
-No test suite currently. Verify changes via `pnpm preview` + manual browser check.
+Run `pnpm test`. Verify changes via `pnpm preview` + manual browser check.
 
 ## Deploy
 
@@ -61,11 +61,14 @@ Production env vars → Cloudflare dashboard → Settings → Variables and Secr
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `DATA_GO_KR_APIKEY` | Yes (direct mode) | TourAPI service key (URL-encoded) |
-| `OPEN_DATA_API_PROXY_URL` | Together with key | Proxy base URL |
+| `DATA_GO_KR_APIKEY` | Yes (direct mode) | KCISA service key (URL-encoded) |
+| `OPEN_DATA_API_PROXY_URL` | Together with key | Proxy origin without a dataset path |
 | `OPEN_DATA_X_API_KEY` | Together with URL | Proxy auth header |
 
 `OPEN_DATA_API_PROXY_URL` and `OPEN_DATA_X_API_KEY` must both be set or neither.
+Both transports use `/B553457/cultureinfo/area2` and `/B553457/cultureinfo/detail2`. Each request times out after five seconds. With both modes configured, a proxy timeout or HTTP 5xx triggers one direct attempt. Direct egress may be restricted on Workers. Check both paths separately if the list fails.
+
+Smoke test: open `/api/festivals?area=서울` and use a returned `contentid` in `/festivals/<contentid>`. An empty list is valid. A provider failure returns HTTP 502 from the route and a retry link on the home page.
 
 ## Failure Modes
 
@@ -73,7 +76,7 @@ Production env vars → Cloudflare dashboard → Settings → Variables and Secr
 |---------|-------------|-----|
 | `DATA_GO_KR_APIKEY not configured` | Missing env var | Check `.dev.vars` or CF dashboard |
 | Both proxy vars must be set together | One of the pair missing | Set both or remove both |
-| `res.json()` throws on fetch | `res.ok` not checked; API returned HTML 4xx/5xx | Fixed in `lib/tourApi.ts` — all fetch calls check `res.ok` |
+| Invalid KCISA XML | Gateway error or unsupported JSON option | Omit `_type=json` and check for XML resultCode `00` |
 | TypeScript errors in `cloudflare-env.d.ts` | Missing CF type gen | Run `pnpm cf-typegen` |
 | Build fails with "not supported in Workers" | Node-only API used | Check CF Workers compat |
 

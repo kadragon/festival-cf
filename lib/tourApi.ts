@@ -1,6 +1,8 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
+import { XMLParser, XMLValidator } from 'fast-xml-parser'
+import { AREA_CODES } from './areaCodes'
 
-const DIRECT_BASE = 'https://apis.data.go.kr/B551011/KorService2'
+const API_PATH = '/B553457/cultureinfo'
 
 // Single source of truth for CF env keys used by this module.
 const CF_ENV_KEYS = ['DATA_GO_KR_APIKEY', 'OPEN_DATA_API_PROXY_URL', 'OPEN_DATA_X_API_KEY'] as const
@@ -33,62 +35,61 @@ async function readEnv(): Promise<Record<string, string | undefined>> {
   return cachedEnv
 }
 
-async function buildRequest(
-  path: string,
-  params: Record<string, string | number>,
-): Promise<{ url: string; init: RequestInit }> {
-  const env = await readEnv()
-  const commonQs = Object.entries({
-    _type: 'json',
-    MobileOS: 'ETC',
-    MobileApp: 'festival-app',
-    ...params,
-  })
-    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
-    .join('&')
+const parser = new XMLParser({ parseTagValue: false, isArray: (name) => name === 'item' })
 
-  const proxyUrl = env.OPEN_DATA_API_PROXY_URL
-  const proxyKey = env.OPEN_DATA_X_API_KEY
-  if (Boolean(proxyUrl) !== Boolean(proxyKey)) {
-    throw new Error('Both OPEN_DATA_API_PROXY_URL and OPEN_DATA_X_API_KEY must be set together')
+type RecordFields = Record<string, string>
+
+function parseResponse(xml: string) {
+  if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
+    throw new Error('Invalid KCISA XML')
   }
-  if (proxyUrl && proxyKey) {
-    const base = `${proxyUrl.replace(/\/$/, '')}/KorService2`
-    return {
-      url: `${base}${path}?${commonQs}`,
-      init: { headers: { 'x-api-key': proxyKey } },
+  const { response } = parser.parse(xml)
+  if (response?.header?.resultCode !== '00') throw new Error('KCISA request failed')
+  const items = response.body?.items
+  if (items === '') return { records: [], count: response.body.totalCount }
+  if (!Array.isArray(items?.item)) throw new Error('Missing KCISA items')
+  const records: RecordFields[] = items.item
+  for (const row of records) {
+    if (!row || !/^\d+$/.test(row.seq) || !row.title ||
+        Object.values(row).some(value => typeof value !== 'string')) {
+      throw new Error('Invalid KCISA record')
     }
   }
+  return { records, count: response.body.totalCount }
+}
 
-  const directKey = env.DATA_GO_KR_APIKEY
-  if (!directKey) throw new Error('DATA_GO_KR_APIKEY not configured')
-  // serviceKey is already URL-encoded in .env — must NOT re-encode
-  return {
-    url: `${DIRECT_BASE}${path}?serviceKey=${directKey}&${commonQs}`,
-    init: {},
+async function request(operation: 'area2' | 'detail2', params: Record<string, string>) {
+  const env = await readEnv()
+  const proxy = env.OPEN_DATA_API_PROXY_URL
+  const proxyKey = env.OPEN_DATA_X_API_KEY
+  const key = env.DATA_GO_KR_APIKEY
+  if (Boolean(proxy) !== Boolean(proxyKey)) {
+    throw new Error('Both OPEN_DATA_API_PROXY_URL and OPEN_DATA_X_API_KEY must be set together')
   }
-}
-
-// Trust-boundary cast: TourAPI returns `items.item` as a single object, an array,
-// or '' (empty). The `as T[]` deliberately trusts the external JSON's shape —
-// callers assert element types via the ApiEnvelope / FestivalItem interfaces. A
-// per-element runtime predicate is intentionally omitted (disproportionate for an
-// external-JSON boundary; matches the project's doc-resolution house style).
-function ensureArray<T>(val: unknown): T[] {
-  if (!val || val === '') return []
-  return (Array.isArray(val) ? val : [val]) as T[]
-}
-
-// TourAPI v2 JSON envelope. fetch's Response.json() is typed `unknown`, so each
-// call site asserts this shape before reading response.header / response.body.
-interface ApiEnvelope {
-  response?: {
-    header?: { resultCode?: string; resultMsg?: string }
-    body?: { totalCount?: number | string; items?: { item?: unknown } }
+  const path = `${API_PATH}/${operation}?${new URLSearchParams(params)}`
+  const next = { revalidate: operation === 'area2' ? 60 : 300 }
+  if (proxy && proxyKey) {
+    const signal = AbortSignal.timeout(5000)
+    try {
+      const res = await fetch(proxy.replace(/\/$/, '') + path, {
+        headers: { 'x-api-key': proxyKey }, next, signal,
+      })
+      if (res.ok) return parseResponse(await res.text())
+      if (!key || res.status < 500) throw new Error(`KCISA proxy HTTP ${res.status}`)
+      console.warn('[tourApi] proxy HTTP', res.status, 'using direct access')
+    } catch (error) {
+      if (!key || !signal.aborted) throw error
+      console.warn('[tourApi] proxy timed out, using direct access')
+    }
   }
+  if (!key) throw new Error('DATA_GO_KR_APIKEY not configured')
+  // The direct service key is already URL-encoded.
+  const res = await fetch(`https://apis.data.go.kr${path}&serviceKey=${key}`, {
+    next, signal: AbortSignal.timeout(5000),
+  })
+  if (!res.ok) throw new Error(`KCISA HTTP ${res.status}`)
+  return parseResponse(await res.text())
 }
-
-// ─── Types ────────────────────────────────────────────────────────────────
 
 export interface FestivalItem {
   addr1: string
@@ -107,109 +108,51 @@ export interface FestivalItem {
   title: string
 }
 
-export interface DetailCommon {
-  addr1: string
-  addr2: string
-  overview: string
-  homepage: string
-  tel: string
-  telname: string
-  firstimage: string
-  firstimage2: string
-  mapx: string
-  mapy: string
-  title: string
-  contenttypeid: string
+function webUrl(value?: string) {
+  return value && /^https?:\/\//i.test(value) && URL.canParse(value) ? value : ''
 }
 
-export interface DetailIntro {
-  agelimit: string
-  bookingplace: string
-  discountinfofestival: string
-  eventenddate: string
-  eventstartdate: string
-  eventplace: string
-  festivalgrade: string
-  placeinfo: string
-  playtime: string
-  program: string
-  spendtimefestival: string
-  sponsor1: string
-  sponsor1tel: string
-  sponsor2: string
-  sponsor2tel: string
-  subevent: string
-  usetimefestival: string
-}
-
-export interface DetailImage {
-  imgname: string
-  originimgurl: string
-  serialnum: string
-  smallimageurl: string
-}
-
-// ─── API Functions ─────────────────────────────────────────────────────────
-
-export async function fetchFestivalList(params: {
-  eventStartDate: string
-  areaCode?: string
-  pageNo?: number
-  numOfRows?: number
-}): Promise<{ items: FestivalItem[]; totalCount: number }> {
-  const qp: Record<string, string | number> = {
-    arrange: 'C',
-    eventStartDate: params.eventStartDate,
-    numOfRows: params.numOfRows ?? 30,
-    pageNo: params.pageNo ?? 1,
-  }
-  if (params.areaCode) qp.lDongRegnCd = params.areaCode
-
-  const { url, init } = await buildRequest('/searchFestival2', qp)
-  const res = await fetch(url, { ...init, next: { revalidate: 60 } })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const json = (await res.json()) as ApiEnvelope
-
-  const response = json.response
-  if (!response || response.header?.resultCode !== '0000') {
-    throw new Error(response?.header?.resultMsg ?? 'API error')
-  }
-
-  const body = response.body
+function festival(row: RecordFields): FestivalItem {
   return {
-    items: ensureArray<FestivalItem>(body?.items?.item),
-    totalCount: Number(body?.totalCount ?? 0),
+    contentid: row.seq,
+    contenttypeid: 'B',
+    title: row.title,
+    eventstartdate: row.startDate ?? '',
+    eventenddate: row.endDate ?? '',
+    addr1: row.placeAddr || [row.area, row.sigungu].filter(Boolean).join(' '),
+    addr2: row.place ?? '',
+    areacode: row.area ?? '',
+    sigungucode: row.sigungu ?? '',
+    firstimage: webUrl(row.imgUrl || row.thumbnail).replace(/^http:/, 'https:'),
+    firstimage2: '',
+    mapx: row.gpsX ?? '',
+    mapy: row.gpsY ?? '',
+    tel: row.phone ?? '',
   }
 }
 
-export async function fetchDetailCommon(contentId: string): Promise<DetailCommon | null> {
-  const { url, init } = await buildRequest('/detailCommon2', { contentId })
-  const res = await fetch(url, { ...init, next: { revalidate: 300 } })
-  if (!res.ok) throw new Error(`detailCommon2 HTTP ${res.status} (contentId=${contentId})`)
-  const json = (await res.json()) as ApiEnvelope
-  if (json.response?.header?.resultCode !== '0000')
-    throw new Error(`${json.response?.header?.resultMsg ?? 'API error'} (contentId=${contentId})`)
-  const items = ensureArray<DetailCommon>(json.response?.body?.items?.item)
-  return items[0] ?? null
+export async function fetchFestivalList(area: string, page = 1) {
+  const size = 50
+  const params: Record<string, string> = {
+    PageNo: String(page), numOfrows: String(size), serviceTp: 'B', sortStdr: '1',
+  }
+  if (area && AREA_CODES.some(({ code }) => code === area)) params.sido = area
+  const { records, count } = await request('area2', params)
+  if (!/^\d+$/.test(count)) throw new Error('Invalid KCISA totalCount')
+  return { items: records.map(festival), hasMore: Number(count) > page * size }
 }
 
-export async function fetchDetailIntro(contentId: string): Promise<DetailIntro | null> {
-  const { url, init } = await buildRequest('/detailIntro2', { contentId, contentTypeId: '15' })
-  const res = await fetch(url, { ...init, next: { revalidate: 300 } })
-  if (!res.ok) throw new Error(`detailIntro2 HTTP ${res.status} (contentId=${contentId})`)
-  const json = (await res.json()) as ApiEnvelope
-  if (json.response?.header?.resultCode !== '0000')
-    throw new Error(`${json.response?.header?.resultMsg ?? 'API error'} (contentId=${contentId})`)
-  const items = ensureArray<DetailIntro>(json.response?.body?.items?.item)
-  return items[0] ?? null
+export async function fetchFestivalDetail(seq: string) {
+  if (!/^\d+$/.test(seq)) return null
+  const { records } = await request('detail2', { seq })
+  const row = records[0]
+  if (!row) return null
+  return {
+    ...festival(row),
+    overview: row.contents1 ?? '',
+    homepage: webUrl(row.url) || webUrl(row.placeUrl),
+    price: row.price ?? '',
+  }
 }
 
-export async function fetchDetailImages(contentId: string): Promise<DetailImage[]> {
-  const { url, init } = await buildRequest('/detailImage2', { contentId, imageYN: 'Y', numOfRows: 20, pageNo: 1 })
-  const res = await fetch(url, { ...init, next: { revalidate: 300 } })
-  if (!res.ok) throw new Error(`detailImage2 HTTP ${res.status} (contentId=${contentId})`)
-  const json = (await res.json()) as ApiEnvelope
-  if (json.response?.header?.resultCode !== '0000')
-    throw new Error(`${json.response?.header?.resultMsg ?? 'API error'} (contentId=${contentId})`)
-  return ensureArray<DetailImage>(json.response?.body?.items?.item)
-}
+export type FestivalDetail = NonNullable<Awaited<ReturnType<typeof fetchFestivalDetail>>>

@@ -1,6 +1,6 @@
 # Festival Korea
 
-한국관광공사 TourAPI 기반 전국 행사·축제 정보 앱. Cloudflare Workers로 배포.
+한국문화정보원 문화정보 API 기반 전국 행사·축제 정보 앱. Cloudflare Workers로 배포.
 
 ## 로컬 개발
 
@@ -24,7 +24,7 @@ pnpm preview
 
 | 이름 | 설명 |
 |------|------|
-| `DATA_GO_KR_APIKEY` | 한국관광공사 TourAPI 서비스키 (URL-encoded) |
+| `DATA_GO_KR_APIKEY` | 한국문화정보원 문화정보 API 서비스키 (URL-encoded) |
 
 - **로컬**: `.dev.vars` 파일
 - **프로덕션**: Cloudflare Workers 대시보드 → Settings → Variables and Secrets → **Secret** 타입으로 등록
@@ -48,4 +48,4 @@ pnpm deploy
 - Next.js 16 (App Router)
 - Cloudflare Workers (`@opennextjs/cloudflare`)
 - Tailwind CSS v4
-- 한국관광공사 TourAPI v2
+- 한국문화정보원 한눈에보는문화정보조회서비스

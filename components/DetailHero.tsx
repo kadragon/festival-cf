@@ -3,17 +3,16 @@ import Link from 'next/link'
 import { ArrowLeft, MapPin, Calendar } from 'lucide-react'
 import { formatDate } from '@/lib/date'
 import DateBadge from './DateBadge'
-import { type DetailCommon, type DetailIntro } from '@/lib/tourApi'
+import { type FestivalDetail } from '@/lib/tourApi'
 import { festivalStatus } from '@/lib/date'
 
 interface Props {
-  common: DetailCommon
-  intro: DetailIntro | null
+  common: FestivalDetail
 }
 
-export default function DetailHero({ common, intro }: Props) {
-  const start = intro?.eventstartdate ?? ''
-  const end = intro?.eventenddate ?? ''
+export default function DetailHero({ common }: Props) {
+  const start = common.eventstartdate
+  const end = common.eventenddate
   const status = start && end ? festivalStatus(start, end) : null
 
   return (

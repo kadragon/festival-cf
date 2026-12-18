@@ -8,7 +8,7 @@ Unit tests run with Vitest (`pnpm test`, files `lib/**/*.test.ts`). The mechanic
 
 ### 1. Functionality (weight: 40%)
 
-Does the feature work end-to-end against real TourAPI data (or documented proxy mode)?
+Does the feature work end-to-end against real KCISA data (or documented proxy mode)?
 
 | Score | Description |
 |-------|-------------|
@@ -26,7 +26,7 @@ Does the change respect `AGENTS.md` golden principles?
 
 | Score | Description |
 |-------|-------------|
-| 5 | All principles upheld; no API keys in source, all TourAPI via `lib/tourApi.ts`, `res.ok` before `.json()`, server components by default, no guessed values (Agent Integrity Principle) |
+| 5 | All principles upheld; no API keys in source, all KCISA via `lib/tourApi.ts`, `res.ok` before parsing XML, server components by default, no guessed values (Agent Integrity Principle) |
 | 3 | Upheld, but a borderline call left without justification |
 | 1 | Any principle violated (key in source = automatic 1 / security incident) |
 

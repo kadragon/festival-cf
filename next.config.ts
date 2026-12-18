@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'tong.visitkorea.or.kr',
+        hostname: 'www.culture.go.kr',
         pathname: '/**',
       },
     ],
