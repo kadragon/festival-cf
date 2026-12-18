@@ -93,3 +93,20 @@ it('checks HTTP status before parsing and never retries a denied request', async
   await expect(api.fetchFestivalList('')).rejects.toThrow('HTTP 403')
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
+
+it('decodes KCISA entities once after XML parsing in list and detail for 412794', async () => {
+  const api = await setup()
+  const record = '<item><seq>412794</seq>' +
+    '<title>2026 디지털아트 컬처랩 쇼케이스 《오픈 랩》 연계 프로그램 &amp;lt;오픈 랩 크리틱&amp;gt;</title>' +
+    '<place>서울 &amp;amp; 부산</place>' +
+    '<contents1>&amp;quot;A&amp;#39;&amp;nbsp;&#8211; &#x27; &amp;amp;lt;</contents1></item>'
+  fetchMock.mockResolvedValueOnce(xml(record)).mockResolvedValueOnce(xml(record))
+  const expected = {
+    title: '2026 디지털아트 컬처랩 쇼케이스 《오픈 랩》 연계 프로그램 <오픈 랩 크리틱>',
+    addr2: '서울 & 부산',
+  }
+  expect((await api.fetchFestivalList('')).items[0]).toMatchObject(expected)
+  expect(await api.fetchFestivalDetail('412794')).toMatchObject({
+    ...expected, overview: `"A'\u00a0– ' &lt;`,
+  })
+})

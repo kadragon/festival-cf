@@ -1,3 +1,4 @@
+import { ALL_ENTITIES, EntityDecoder } from '@nodable/entities'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { AREA_CODES } from './areaCodes'
@@ -37,6 +38,8 @@ async function readEnv(): Promise<Record<string, string | undefined>> {
 
 const parser = new XMLParser({ parseTagValue: false, isArray: (name) => name === 'item' })
 
+const decoder = new EntityDecoder({ namedEntities: ALL_ENTITIES })
+
 type RecordFields = Record<string, string>
 
 function parseResponse(xml: string) {
@@ -54,6 +57,8 @@ function parseResponse(xml: string) {
         Object.values(row).some(value => typeof value !== 'string')) {
       throw new Error('Invalid KCISA record')
     }
+    // KCISA can embed HTML entities inside XML-escaped text.
+    for (const key of Object.keys(row)) row[key] = decoder.decode(row[key])
   }
   return { records, count: response.body.totalCount }
 }
