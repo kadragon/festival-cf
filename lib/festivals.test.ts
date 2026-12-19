@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FestivalItem } from './tourApi'
-import { filterWeekendVisit } from './festivals'
+import { filterEligibleFestivals, filterWeekendVisit, splitFestivalTiers } from './festivals'
 
 const SAT = '20261128'
 const SUN = '20261129'
@@ -87,4 +87,23 @@ describe('filterWeekendVisit (weekend Nov 28-29, 2026)', () => {
     filterWeekendVisit(items, SAT, SUN)
     expect(items).toHaveLength(2)
   })
+})
+
+it('excludes incomplete, invalid and expired dates from festival tiers', () => {
+  const items = [
+    fest('missing', '', ''),
+    fest('no-start', '', SUN),
+    fest('no-end', SUN, ''),
+    fest('expired', '20261120', '20261127'),
+    fest('reversed', SUN, SAT),
+    fest('invalid', SAT, '20261131'),
+    fest('today', SAT, SAT),
+    fest('tomorrow', SUN, SUN),
+    fest('later', '20261201', '20261202'),
+  ]
+  expect(ids(filterEligibleFestivals(items, SAT))).toEqual(['today', 'tomorrow', 'later'])
+  const tiers = splitFestivalTiers(items, SAT, SUN)
+  expect(ids(tiers.ongoing)).toEqual(['today'])
+  expect(ids(tiers.thisWeekend)).toEqual(['tomorrow'])
+  expect(ids(tiers.upcoming)).toEqual(['later'])
 })

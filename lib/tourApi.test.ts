@@ -110,3 +110,21 @@ it('decodes KCISA entities once after XML parsing in list and detail for 412794'
     ...expected, overview: `"A'\u00a0– ' &lt;`,
   })
 })
+
+it('keeps valid rows and pagination on a mixed page', async () => {
+  const api = await setup(true)
+  const emptyTitle = '<item><seq>1</seq><title/></item>'
+  const repeated = item.replace('</item>', '<phone>02</phone></item>')
+  fetchMock.mockResolvedValue(xml(item + emptyTitle + repeated + item.replace('384565', '42'), 51))
+  const page = await api.fetchFestivalList('')
+  expect(page.items.map(row => row.contentid)).toEqual(['384565', '42'])
+  expect(page.hasMore).toBe(true)
+})
+
+it('rejects a wholly malformed page and malformed details', async () => {
+  const api = await setup()
+  const bad = '<item><seq>1</seq><title/></item>'
+  fetchMock.mockResolvedValueOnce(xml(bad)).mockResolvedValueOnce(xml(bad + item))
+  await expect(api.fetchFestivalList('')).rejects.toThrow('Invalid KCISA record')
+  await expect(api.fetchFestivalDetail('1')).rejects.toThrow('Invalid KCISA record')
+})
