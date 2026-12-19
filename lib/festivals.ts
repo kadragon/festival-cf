@@ -1,6 +1,7 @@
+import { endOfWeekStr, todayStr, weekendRange } from './date'
 import type { FestivalItem } from './tourApi'
 
-export interface FestivalTiers {
+interface FestivalTiers {
   ongoing: FestivalItem[]
   thisWeekend: FestivalItem[]
   upcoming: FestivalItem[]
@@ -30,7 +31,7 @@ export function filterEligibleFestivals(items: FestivalItem[], today: string) {
  * or start > end are skipped; duplicates are dropped by contentid (first
  * wins). Pure filter over already-fetched items — makes no API calls.
  */
-export function filterWeekendVisit(
+function filterWeekendVisit(
   items: FestivalItem[],
   from: string,
   to: string
@@ -49,7 +50,7 @@ export function filterWeekendVisit(
 }
 
 // KCISA returns current and future events together in start-date order.
-export function splitFestivalTiers(items: FestivalItem[], today: string, weekend: string): FestivalTiers {
+function splitFestivalTiers(items: FestivalItem[], today: string, weekend: string): FestivalTiers {
   const eligible = filterEligibleFestivals(items, today)
   const ongoing = eligible.filter(it => it.eventstartdate <= today)
   const future = eligible.filter(it => it.eventstartdate > today)
@@ -57,5 +58,23 @@ export function splitFestivalTiers(items: FestivalItem[], today: string, weekend
     ongoing,
     thisWeekend: future.filter(it => it.eventstartdate <= weekend),
     upcoming: future.filter(it => it.eventstartdate > weekend),
+  }
+}
+
+// Capture the tier cutoffs before fetching. The visit window uses the week
+// when the list arrives, which can differ across Sunday midnight in KST.
+export function createFestivalClassifier() {
+  const today = todayStr()
+  const weekEnd = endOfWeekStr()
+
+  return (items: FestivalItem[]) => {
+    const tiers = splitFestivalTiers(items, today, weekEnd)
+    const weekend = weekendRange()
+    const from = weekend.saturday > today ? weekend.saturday : today
+    return {
+      ...tiers,
+      weekend,
+      weekendVisitItems: filterWeekendVisit(items, from, weekend.sunday),
+    }
   }
 }
