@@ -42,7 +42,9 @@ const decoder = new EntityDecoder({ namedEntities: ALL_ENTITIES })
 
 type RecordFields = Record<string, string>
 
-function parseResponse(xml: string) {
+type Operation = 'area2' | 'detail2'
+
+function parseResponse(xml: string, operation: Operation) {
   if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
     throw new Error('Invalid KCISA XML')
   }
@@ -51,19 +53,22 @@ function parseResponse(xml: string) {
   const items = response.body?.items
   if (items === '') return { records: [], count: response.body.totalCount }
   if (!Array.isArray(items?.item)) throw new Error('Missing KCISA items')
-  const records: RecordFields[] = items.item
-  for (const row of records) {
+  const records: RecordFields[] = []
+  for (const row of items.item) {
     if (!row || !/^\d+$/.test(row.seq) || !row.title ||
         Object.values(row).some(value => typeof value !== 'string')) {
+      if (operation === 'area2') continue
       throw new Error('Invalid KCISA record')
     }
     // KCISA can embed HTML entities inside XML-escaped text.
     for (const key of Object.keys(row)) row[key] = decoder.decode(row[key])
+    records.push(row)
   }
+  if (!records.length) throw new Error('Invalid KCISA record')
   return { records, count: response.body.totalCount }
 }
 
-async function request(operation: 'area2' | 'detail2', params: Record<string, string>) {
+async function request(operation: Operation, params: Record<string, string>) {
   const env = await readEnv()
   const proxy = env.OPEN_DATA_API_PROXY_URL
   const proxyKey = env.OPEN_DATA_X_API_KEY
@@ -79,7 +84,7 @@ async function request(operation: 'area2' | 'detail2', params: Record<string, st
       const res = await fetch(proxy.replace(/\/$/, '') + path, {
         headers: { 'x-api-key': proxyKey }, next, signal,
       })
-      if (res.ok) return parseResponse(await res.text())
+      if (res.ok) return parseResponse(await res.text(), operation)
       if (!key || res.status < 500) throw new Error(`KCISA proxy HTTP ${res.status}`)
       console.warn('[tourApi] proxy HTTP', res.status, 'using direct access')
     } catch (error) {
@@ -93,7 +98,7 @@ async function request(operation: 'area2' | 'detail2', params: Record<string, st
     next, signal: AbortSignal.timeout(5000),
   })
   if (!res.ok) throw new Error(`KCISA HTTP ${res.status}`)
-  return parseResponse(await res.text())
+  return parseResponse(await res.text(), operation)
 }
 
 export interface FestivalItem {

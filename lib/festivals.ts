@@ -15,6 +15,14 @@ function isValidYmd(s: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
 
+function hasValidDates({ eventstartdate: start, eventenddate: end }: FestivalItem) {
+  return isValidYmd(start) && isValidYmd(end) && start <= end
+}
+
+export function filterEligibleFestivals(items: FestivalItem[], today: string) {
+  return items.filter(it => hasValidDates(it) && it.eventenddate >= today)
+}
+
 /**
  * Festivals whose [eventstartdate, eventenddate] overlaps the visit window
  * [from, to] (YYYYMMDD) — this weekend's Saturday and Sunday, with `from`
@@ -31,7 +39,7 @@ export function filterWeekendVisit(
   const result: FestivalItem[] = []
   for (const it of items) {
     const { eventstartdate: start, eventenddate: end } = it
-    if (!isValidYmd(start) || !isValidYmd(end) || start > end) continue
+    if (!hasValidDates(it)) continue
     if (start > to || end < from) continue
     if (seen.has(it.contentid)) continue
     seen.add(it.contentid)
@@ -42,8 +50,9 @@ export function filterWeekendVisit(
 
 // KCISA returns current and future events together in start-date order.
 export function splitFestivalTiers(items: FestivalItem[], today: string, weekend: string): FestivalTiers {
-  const ongoing = items.filter(it => it.eventstartdate <= today && it.eventenddate >= today)
-  const future = items.filter(it => it.eventstartdate > today)
+  const eligible = filterEligibleFestivals(items, today)
+  const ongoing = eligible.filter(it => it.eventstartdate <= today)
+  const future = eligible.filter(it => it.eventstartdate > today)
   return {
     ongoing,
     thisWeekend: future.filter(it => it.eventstartdate <= weekend),
