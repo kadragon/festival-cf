@@ -30,6 +30,7 @@ export default function FestivalGrid({
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [weekendOnly, setWeekendOnly] = useState(false)
   const pageRef = useRef(2)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -42,6 +43,7 @@ export default function FestivalGrid({
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return
+    setLoadFailed(false)
     setLoading(true)
     try {
       const params = new URLSearchParams({ page: String(pageRef.current) })
@@ -62,6 +64,7 @@ export default function FestivalGrid({
       pageRef.current++
       setHasMore(data.hasMore ?? false)
     } catch (err) {
+      setLoadFailed(true)
       console.warn('[FestivalGrid] loadMore failed:', err)
     } finally {
       setLoading(false)
@@ -86,6 +89,8 @@ export default function FestivalGrid({
     thisWeekendItems.length === 0 &&
     upcomingItems.length === 0 &&
     weekendVisitItems.length === 0 &&
+    extraItems.length === 0 &&
+    !hasMore &&
     !loading
   ) {
     return (
@@ -228,7 +233,16 @@ export default function FestivalGrid({
               ))}
             </div>
           )}
-          <div ref={sentinelRef} className="h-4" />
+          {loadFailed ? (
+            <div role="alert" className="py-16 text-center">
+              <p className="mb-4 font-serif text-lg">행사 목록을 더 불러오지 못했습니다.</p>
+              <button type="button" className="text-vermilion underline" onClick={loadMore}>
+                다시 시도하기
+              </button>
+            </div>
+          ) : (
+            <div ref={sentinelRef} className="h-4" />
+          )}
         </>
       )}
     </div>
