@@ -86,6 +86,8 @@ export default function FestivalGrid({
     thisWeekendItems.length === 0 &&
     upcomingItems.length === 0 &&
     weekendVisitItems.length === 0 &&
+    extraItems.length === 0 &&
+    !hasMore &&
     !loading
   ) {
     return (
