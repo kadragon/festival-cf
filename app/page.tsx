@@ -1,7 +1,6 @@
 import { Suspense } from 'react'
 import { fetchFestivalList } from '@/lib/tourApi'
-import { todayStr, endOfWeekStr, weekendRange } from '@/lib/date'
-import { filterWeekendVisit, splitFestivalTiers } from '@/lib/festivals'
+import { createFestivalClassifier } from '@/lib/festivals'
 import FestivalGrid from '@/components/FestivalGrid'
 import AreaFilter from '@/components/AreaFilter'
 import CardSkeleton from '@/components/CardSkeleton'
@@ -11,8 +10,7 @@ interface Props {
 }
 
 async function FestivalSection({ area }: { area: string }) {
-  const today = todayStr()
-  const weekend = endOfWeekStr()
+  const classify = createFestivalClassifier()
 
   let result
   try {
@@ -29,14 +27,7 @@ async function FestivalSection({ area }: { area: string }) {
     )
   }
 
-  const { ongoing, thisWeekend, upcoming } = splitFestivalTiers(result.items, today, weekend)
-
-  const weekendDates = weekendRange()
-  const weekendVisitItems = filterWeekendVisit(
-    result.items,
-    weekendDates.saturday > today ? weekendDates.saturday : today,
-    weekendDates.sunday
-  )
+  const { ongoing, thisWeekend, upcoming, weekendVisitItems, weekend } = classify(result.items)
 
   return (
     <FestivalGrid
@@ -47,7 +38,7 @@ async function FestivalSection({ area }: { area: string }) {
       initialHasMore={result.hasMore}
       area={area}
       weekendVisitItems={weekendVisitItems}
-      weekend={weekendDates}
+      weekend={weekend}
     />
   )
 }
