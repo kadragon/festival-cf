@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   eventRow, festivalRow, fetchMock, kcisaRow, kcisaXml, kopisRow, kopisXml, resetServer, standardJson, stubServer, tourJson, tourRow,
 } from './sources/testing'
+import { item, type SourceId, type SourceItem } from './sources/types'
 
 const store = new Map<string, string>()
 vi.mock('@opennextjs/cloudflare', () => ({
@@ -17,6 +18,10 @@ vi.mock('@opennextjs/cloudflare', () => ({
 const ALL_KEYS = { DATA_GO_KR_APIKEY: 'data-key', KOPIS_API_KEY: 'kopis-key' }
 // What production has on 2026-12-24.
 const CURRENT_KEYS = { DATA_GO_KR_APIKEY: 'data-key', OPEN_DATA_API_PROXY_URL: 'https://proxy.example', OPEN_DATA_X_API_KEY: 'px' }
+
+function storeSnapshot(id: SourceId, items: SourceItem[], truncated = false) {
+  store.set(`event-snapshot/v1/${id}`, JSON.stringify({ items, truncated, collectedAt: Date.now() }))
+}
 
 type Route = () => Response
 const down: Route = () => new Response('down', { status: 503 })
@@ -166,6 +171,51 @@ describe('fetchFestivalDetail', () => {
     const { fetchFestivalDetail } = await api()
     await expect(fetchFestivalDetail('fstvl-0123456789abcdef')).rejects.toThrow('unavailable')
     expect(await fetchFestivalDetail('event-0123456789abcdef')).toEqual({ state: 'missing' })
+  })
+
+  it('does not call a standard data link missing when the collection stopped at the page limit', async () => {
+    const stored = item({ contentid: 'event-1', title: '음악회', sources: ['event'], eventstartdate: '20261226', eventenddate: '20261226' })
+    storeSnapshot('event', [stored], true)
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail('event-1')).toMatchObject({ state: 'found' })
+    await expect(fetchFestivalDetail('event-2')).rejects.toThrow('unavailable')
+  })
+})
+
+describe('year-round standard data', () => {
+  // 180 days from July 5 to December 31, both counted.
+  const row = (contentid: string, source: SourceId, eventstartdate: string, eventenddate = '20261231') =>
+    item({ contentid, title: contentid, sources: [source], areacode: '서울', addr2: '문화회관', eventstartdate, eventenddate })
+
+  it('leaves out stored rows longer than 180 days', async () => {
+    storeSnapshot('fstvl', [row('fstvl-180', 'fstvl', '20260705'), row('fstvl-181', 'fstvl', '20260704')])
+    storeSnapshot('event', [row('event-180', 'event', '20260705'), row('event-181', 'event', '20260704')])
+    const { items, sources } = await (await api()).fetchFestivals('')
+    const ids = items.map(it => it.contentid)
+    expect(ids).toEqual(expect.arrayContaining(['fstvl-180', 'event-180']))
+    expect(ids).not.toContain('fstvl-181')
+    expect(ids).not.toContain('event-181')
+    expect(states(sources)).toMatchObject({ fstvl: 'ok', event: 'ok' })
+  })
+
+  it('keeps long runs of the other sources, also when a standard row lists the same event', async () => {
+    const long = (id: string, source: SourceId) => ({ ...row(id, source, '20260101'), title: `상설 ${source}` })
+    storeSnapshot('tour', [long('tour-1', 'tour')])
+    storeSnapshot('kopis', [long('kopis-PF1', 'kopis')])
+    storeSnapshot('kcisa', [long('1', 'kcisa')])
+    storeSnapshot('fstvl', [{ ...long('fstvl-1', 'fstvl'), title: '상설 tour' }])
+    storeSnapshot('event', [{ ...long('event-1', 'event'), title: '상설 kopis' }])
+    const { items } = await (await api()).fetchFestivals('')
+    expect(items.map(it => [it.contentid, it.sources]).sort()).toEqual([
+      ['1', ['kcisa']], ['kopis-PF1', ['kopis']], ['tour-1', ['tour']],
+    ])
+  })
+
+  it.each([false, true])('answers their links as missing (truncated: %s)', async truncated => {
+    storeSnapshot('fstvl', [row('fstvl-180', 'fstvl', '20260705'), row('fstvl-181', 'fstvl', '20260704')], truncated)
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail('fstvl-181')).toEqual({ state: 'missing' })
+    expect(await fetchFestivalDetail('fstvl-180')).toMatchObject({ state: 'found' })
   })
 })
 

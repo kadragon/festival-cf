@@ -6,7 +6,7 @@ import { mergeEvents } from './merge'
 import { findStored, loadSource, type SourceStatus } from './snapshot'
 import { kcisa, KCISA_END } from './sources/kcisa'
 import { kopis } from './sources/kopis'
-import { event, fstvl } from './sources/standard'
+import { event, fstvl, isYearRound } from './sources/standard'
 import { tour } from './sources/tour'
 import { 
   SOURCE_IDS, toDetail, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
@@ -19,12 +19,17 @@ const HOUR = 3_600_000
 
 // TourAPI may be stored because its application has the system type "서버구축".
 // See docs/design/multi-source-events.md.
-const REGISTRY: Record<SourceId, { adapter: SourceAdapter; ttl: number }> = {
+const REGISTRY: Record<SourceId, {
+  adapter: SourceAdapter
+  ttl: number
+  /** Stored rows of this source that are never shown. */
+  excludes?: (it: SourceItem) => boolean
+}> = {
   tour: { adapter: tour, ttl: 6 * HOUR },
-  fstvl: { adapter: fstvl, ttl: 12 * HOUR },
+  fstvl: { adapter: fstvl, ttl: 12 * HOUR, excludes: isYearRound },
   kcisa: { adapter: kcisa, ttl: HOUR / 2 },
   kopis: { adapter: kopis, ttl: 6 * HOUR },
-  event: { adapter: event, ttl: 12 * HOUR },
+  event: { adapter: event, ttl: 12 * HOUR, excludes: isYearRound },
 }
 
 const PAGE_SIZE = 50
@@ -53,7 +58,8 @@ export async function fetchFestivals(area: string) {
   const results = await Promise.all(active.map(load))
   if (!results.some(it => it.collectedAt)) throw new Error('No event source is available')
   const region = AREA_CODES.some(({ code }) => code === area) ? area : ''
-  const items = filterEligibleFestivals(mergeEvents(results.flatMap(it => it.items.map(listFields))), todayStr())
+  const listed = results.flatMap(({ id, items }) => items.filter(it => !REGISTRY[id].excludes?.(it)).map(listFields))
+  const items = filterEligibleFestivals(mergeEvents(listed), todayStr())
     .filter(it => !region || it.areacode === region)
   const sources: SourceStatus[] = results.map(({ items: _, ...status }) => status)
   const ordered = orderFestivals(items, todayStr(), PAGE_SIZE)
@@ -82,13 +88,14 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
   if (!id) return { state: 'missing' }
   if (id.source === 'kcisa' && kcisaClosed()) return { state: 'retired' }
 
-  const { adapter } = REGISTRY[id.source]
+  const { adapter, excludes } = REGISTRY[id.source]
   if (!adapter.detail) {
-    const { items, state, collectedAt } = await load(id.source)
+    const { items, state, collectedAt, truncated } = await load(id.source)
     const found = items.find(it => it.contentid === contentid)
+    if (found && excludes?.(found)) return { state: 'missing' }
     if (found) return { state: 'found', detail: toDetail(found), storedAt: state === 'stale' ? collectedAt : null }
     // Without a complete collection a missing row proves nothing.
-    if (state !== 'ok' && state !== 'empty') throw new Error(`${id.source} is unavailable`)
+    if (truncated || (state !== 'ok' && state !== 'empty')) throw new Error(`${id.source} is unavailable`)
     return { state: 'missing' }
   }
   try {

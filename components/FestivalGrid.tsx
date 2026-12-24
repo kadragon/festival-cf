@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type FestivalItem } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
-import { withoutShown } from '@/lib/festivals'
+import { shownIds, withoutShown } from '@/lib/festivals'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
 
@@ -47,7 +47,8 @@ export default function FestivalGrid({
   const restartsRef = useRef(0)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  const initialItems = useRef([...ongoingItems, ...thisWeekendItems, ...upcomingItems])
+  /** IDs of every event received so far, including the duplicates not shown. */
+  const shownRef = useRef(shownIds([...ongoingItems, ...thisWeekendItems, ...upcomingItems]))
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return
@@ -59,10 +60,8 @@ export default function FestivalGrid({
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean; version?: string }
-      const newItems = data.items ?? []
-      if (newItems.length) {
-        setExtraItems((prev) => [...prev, ...withoutShown([...initialItems.current, ...prev], newItems)])
-      }
+      const newItems = withoutShown(shownRef.current, data.items ?? [])
+      if (newItems.length) setExtraItems((prev) => [...prev, ...newItems])
       if (data.version !== versionRef.current) {
         // A source came or went, so earlier pages may hold events not shown yet.
         // Read them again. The ID check above drops the ones already here.

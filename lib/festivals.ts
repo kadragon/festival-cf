@@ -44,14 +44,22 @@ export function orderFestivals(items: FestivalItem[], today: string, pageSize: n
   return [...lead, ...sorted.filter(it => !first.has(it))]
 }
 
+const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
+
+export const shownIds = (items: FestivalItem[]) => new Set(items.flatMap(eventIds))
+
 /**
  * Drop incoming events already shown. When a source comes or goes, one event can
- * return under another source's ID, so the merged IDs count as well.
+ * return under another source's ID, so the merged IDs count as well. Every ID is
+ * added to `shown`, because a dropped event can be the only link to its next ID.
  */
-export function withoutShown(shown: FestivalItem[], incoming: FestivalItem[]): FestivalItem[] {
-  const ids = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
-  const seen = new Set(shown.flatMap(ids))
-  return incoming.filter(it => !ids(it).some(id => seen.has(id)))
+export function withoutShown(shown: Set<string>, incoming: FestivalItem[]): FestivalItem[] {
+  return incoming.filter(it => {
+    const ids = eventIds(it)
+    const isNew = !ids.some(id => shown.has(id))
+    ids.forEach(id => shown.add(id))
+    return isNew
+  })
 }
 
 /**

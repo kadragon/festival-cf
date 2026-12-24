@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { item, type FestivalItem } from './sources/types'
-import { createFestivalClassifier, filterEligibleFestivals, orderFestivals, withoutShown } from './festivals'
+import { createFestivalClassifier, filterEligibleFestivals, orderFestivals, shownIds, withoutShown } from './festivals'
 import { mergeEvents } from './merge'
 
 const SAT = '20261128'
@@ -237,6 +237,14 @@ it('recognizes a shown event that returns under the ID of another source', () =>
   const merged = mergeEvents([local, item({ ...same, contentid: 'tour-1', sources: ['tour'] })])
   const other = item({ contentid: 'tour-2', title: '다른 축제', sources: ['tour'] })
   expect(merged.map(it => it.contentid)).toEqual(['tour-1'])
-  expect(withoutShown([local], [...merged, other])).toEqual([other])
-  expect(withoutShown(merged, [local, other])).toEqual([other])
+  expect(withoutShown(shownIds([local]), [...merged, other])).toEqual([other])
+  expect(withoutShown(shownIds(merged), [local, other])).toEqual([other])
+})
+
+it('recognizes a shown event over three successive lists', () => {
+  const local = item({ contentid: 'fstvl-a', title: '등불축제', sources: ['fstvl'] })
+  const tour = item({ contentid: 'tour-1', title: '등불축제', sources: ['tour'] })
+  const shown = shownIds([local])
+  expect(withoutShown(shown, [{ ...tour, mergedIds: ['fstvl-a'] }])).toEqual([])
+  expect(withoutShown(shown, [tour])).toEqual([])
 })
