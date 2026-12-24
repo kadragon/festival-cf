@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
+import type { SourceStatus } from '@/lib/snapshot'
 import { item, type FestivalItem } from '@/lib/sources/types'
 import FestivalGrid from './FestivalGrid'
 
@@ -9,7 +10,9 @@ const fest = (title: string): FestivalItem => item({
 
 interface Tiers { ongoing?: string[]; thisWeekend?: string[]; upcoming?: string[] }
 
-const markup = (tiers: Tiers) => renderToStaticMarkup(
+const TOUR: SourceStatus = { id: 'tour', state: 'ok', collectedAt: '2026-11-28T03:00:00.000Z', truncated: false }
+
+const markup = (tiers: Tiers, sources = [TOUR]) => renderToStaticMarkup(
   <FestivalGrid
     ongoingItems={(tiers.ongoing ?? []).map(fest)}
     thisWeekendItems={(tiers.thisWeekend ?? []).map(fest)}
@@ -18,7 +21,7 @@ const markup = (tiers: Tiers) => renderToStaticMarkup(
     weekendVisitCount={0}
     initialHasMore={false}
     initialVersion="v1"
-    sources={[{ id: 'tour', state: 'ok', collectedAt: '2026-11-28T03:00:00.000Z', truncated: false }]}
+    sources={sources}
     area=""
     weekend={{ saturday: '20261128', sunday: '20261129' }}
   />)
@@ -44,6 +47,14 @@ it('leaves out the heading of an empty tier', () => {
   expect(render({ upcoming: ['d'] })).toEqual([{ heading: '다가오는 축제', count: '1', cards: ['d'] }])
 })
 
-it.each([['with events', { upcoming: ['d'] }], ['without events', {}]])('credits the sources of a list %s', (_, tiers) => {
+const LISTS: [string, Tiers][] = [['with events', { upcoming: ['d'] }], ['without events', {}]]
+
+it.each(LISTS)('credits the sources of a list %s', (_, tiers) => {
   expect(markup(tiers)).toContain('출처: 한국관광공사 한국관광콘텐츠랩 · 2026.11.28 12:00 기준')
+})
+
+it.each(LISTS)('says above a list %s that a source is loading', (_, tiers) => {
+  const pending: SourceStatus = { id: 'kopis', state: 'pending', collectedAt: null, truncated: false }
+  expect(markup(tiers, [TOUR, pending])).toContain('정보를 받는 중입니다')
+  expect(markup(tiers)).not.toContain('role="status"')
 })

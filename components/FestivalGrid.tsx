@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { type FestivalItem, type SourceStatus } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
-import { createFestivalFeed, creditedSources } from '@/lib/festivalFeed'
+import { createFestivalFeed, shownSources } from '@/lib/festivalFeed'
 import { cn } from '@/lib/cn'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
 import SourceCredits from './SourceCredits'
+import SourceNotice from './SourceNotice'
 
 interface Props {
   ongoingItems: FestivalItem[]
@@ -85,7 +86,7 @@ export default function FestivalGrid({
   weekend,
 }: Props) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
-  // Sources whose events arrived with a later page.
+  // The state of every source on the later pages.
   const [laterSources, setLaterSources] = useState<SourceStatus[]>([])
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
@@ -103,7 +104,7 @@ export default function FestivalGrid({
     try {
       const step = await feed.next()
       if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
-      setLaterSources((prev) => creditedSources([...prev, ...step.sources]))
+      setLaterSources((prev) => shownSources([...prev, ...step.sources]))
       setHasMore(step.hasMore)
       setLoadFailed(step.paused)
     } catch (err) {
@@ -127,7 +128,10 @@ export default function FestivalGrid({
     return () => observer.disconnect()
   }, [loadMore, weekendOnly])
 
-  const credits = <SourceCredits sources={[...sources, ...laterSources]} />
+  const allSources = [...sources, ...laterSources]
+  // The weekend list holds only the first page load, so a source that arrived later still needs a reload there.
+  const notice = <SourceNotice sources={weekendOnly ? sources : allSources} />
+  const credits = <SourceCredits sources={allSources} />
 
   if (
     ongoingItems.length === 0 &&
@@ -140,6 +144,7 @@ export default function FestivalGrid({
   ) {
     return (
       <div>
+        {notice}
         <div className="rule-double border-x-0 border-b-0 py-24 text-center">
           <p className="mb-3 font-display text-4xl text-ink/15">휴간</p>
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
@@ -152,68 +157,71 @@ export default function FestivalGrid({
   }
 
   return (
-    <div className="space-y-14">
-      <div>
-        <button
-          type="button"
-          aria-pressed={weekendOnly}
-          onClick={() => setWeekendOnly((v) => !v)}
-          className={`border-2 px-3.5 py-1 font-mono text-[12px] font-bold tracking-wide transition-all duration-200 ${
-            weekendOnly
-              ? 'border-ink bg-ink text-paper shadow-[2px_2px_0_var(--color-vermilion)]'
-              : 'border-ink/20 bg-card text-ink-soft hover:border-ink hover:text-ink'
-          }`}
-        >
-          이번 주말 방문 {formatMonthDay(weekend.saturday)}(토)–{formatMonthDay(weekend.sunday)}(일)
-        </button>
+    <>
+      {notice}
+      <div className="space-y-14">
+        <div>
+          <button
+            type="button"
+            aria-pressed={weekendOnly}
+            onClick={() => setWeekendOnly((v) => !v)}
+            className={`border-2 px-3.5 py-1 font-mono text-[12px] font-bold tracking-wide transition-all duration-200 ${
+              weekendOnly
+                ? 'border-ink bg-ink text-paper shadow-[2px_2px_0_var(--color-vermilion)]'
+                : 'border-ink/20 bg-card text-ink-soft hover:border-ink hover:text-ink'
+            }`}
+          >
+            이번 주말 방문 {formatMonthDay(weekend.saturday)}(토)–{formatMonthDay(weekend.sunday)}(일)
+          </button>
+        </div>
+
+        {weekendOnly ? (
+          <CardSection
+            tone="weekend"
+            title="이번 주말 방문 가능"
+            items={weekendVisitItems}
+            count={weekendVisitCount}
+            intro={
+              <p className="mb-6 font-serif text-sm leading-relaxed text-ink-soft">
+                {weekendVisitCount > weekendVisitItems.length &&
+                  `전체 ${weekendVisitCount}건 가운데 ${weekendVisitItems.length}건을 보여 드립니다. 지역을 고르면 더 자세히 볼 수 있습니다. `}
+                운영 여부와 시간은 주최 측 공지를 꼭 확인하세요.
+              </p>
+            }
+            empty={
+              <p className="py-12 text-center font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
+                이번 주말에 열리는 축제를 찾지 못했습니다
+              </p>
+            }
+          />
+        ) : (
+          <>
+            <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoingItems} />
+            <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekendItems} />
+            <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcomingItems} />
+            <CardSection tone="more" title="더 많은 소식" label="More" items={extraItems} />
+
+            {loading && (
+              <div className={GRID}>
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <CardSkeleton key={i} />
+                ))}
+              </div>
+            )}
+            {loadFailed ? (
+              <div role="alert" className="py-16 text-center">
+                <p className="mb-4 font-serif text-lg">행사 목록을 더 불러오지 못했습니다.</p>
+                <button type="button" className="text-vermilion underline" onClick={loadMore}>
+                  다시 시도하기
+                </button>
+              </div>
+            ) : (
+              <div ref={sentinelRef} className="h-4" />
+            )}
+          </>
+        )}
+        {credits}
       </div>
-
-      {weekendOnly ? (
-        <CardSection
-          tone="weekend"
-          title="이번 주말 방문 가능"
-          items={weekendVisitItems}
-          count={weekendVisitCount}
-          intro={
-            <p className="mb-6 font-serif text-sm leading-relaxed text-ink-soft">
-              {weekendVisitCount > weekendVisitItems.length &&
-                `전체 ${weekendVisitCount}건 가운데 ${weekendVisitItems.length}건을 보여 드립니다. 지역을 고르면 더 자세히 볼 수 있습니다. `}
-              운영 여부와 시간은 주최 측 공지를 꼭 확인하세요.
-            </p>
-          }
-          empty={
-            <p className="py-12 text-center font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
-              이번 주말에 열리는 축제를 찾지 못했습니다
-            </p>
-          }
-        />
-      ) : (
-        <>
-          <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoingItems} />
-          <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekendItems} />
-          <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcomingItems} />
-          <CardSection tone="more" title="더 많은 소식" label="More" items={extraItems} />
-
-          {loading && (
-            <div className={GRID}>
-              {Array.from({ length: 4 }).map((_, i) => (
-                <CardSkeleton key={i} />
-              ))}
-            </div>
-          )}
-          {loadFailed ? (
-            <div role="alert" className="py-16 text-center">
-              <p className="mb-4 font-serif text-lg">행사 목록을 더 불러오지 못했습니다.</p>
-              <button type="button" className="text-vermilion underline" onClick={loadMore}>
-                다시 시도하기
-              </button>
-            </div>
-          ) : (
-            <div ref={sentinelRef} className="h-4" />
-          )}
-        </>
-      )}
-      {credits}
-    </div>
+    </>
   )
 }

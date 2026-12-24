@@ -21,12 +21,19 @@ interface FeedStep {
   paused: boolean
 }
 
-/** The sources with collected events, each once. The first status of a source wins. */
-export function creditedSources(statuses: SourceStatus[]): SourceStatus[] {
-  const credited = new Map<SourceId, SourceStatus>()
-  for (const it of statuses) if (it.collectedAt && !credited.has(it.id)) credited.set(it.id, it)
-  return [...credited.values()]
+/**
+ * One status per source, from statuses in the order they arrived. The first one
+ * with collected events wins, because those events stay on the page. Until then
+ * the latest one counts.
+ */
+export function shownSources(statuses: SourceStatus[]): SourceStatus[] {
+  const shown = new Map<SourceId, SourceStatus>()
+  for (const it of statuses) if (!shown.get(it.id)?.collectedAt) shown.set(it.id, it)
+  return [...shown.values()]
 }
+
+/** The sources with collected events, each once. */
+export const creditedSources = (statuses: SourceStatus[]) => shownSources(statuses).filter(it => it.collectedAt)
 
 const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
 

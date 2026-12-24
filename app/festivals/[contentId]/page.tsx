@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import DetailHero from '@/components/DetailHero'
 import InfoTable from '@/components/InfoTable'
 import { formatKstTime } from '@/lib/date'
+import { stripTags } from '@/lib/sources/fields'
 import { fetchFestivalDetail, SOURCES } from '@/lib/tourApi'
 
 interface Props {
@@ -27,7 +28,7 @@ export default async function FestivalDetail({ params }: Props) {
   }
 
   const { detail: common, storedAt } = result
-  const overview = common.overview.replace(/<[^>]+>/g, '').trim()
+  const overview = stripTags(common.overview).trim()
 
   return (
     <main>

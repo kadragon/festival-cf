@@ -68,12 +68,12 @@ describe('TourAPI', () => {
 
   it('combines the common and intro operations and caches them briefly', async () => {
     fetchMock.mockImplementation(async url => tourJson({ item: [String(url).includes('detailCommon2')
-      ? { ...tourRow, eventstartdate: undefined, eventenddate: undefined, overview: '첫 줄<br>둘째 &amp; 줄',
+      ? { ...tourRow, eventstartdate: undefined, eventenddate: undefined, overview: '첫 줄<br>둘째 &amp; <b><호두까기인형></b>',
           homepage: '<a href="https://festival.example/?a=1" target="_blank">홈</a>' }
       : { contentid: '2612918', eventstartdate: '20261128', eventenddate: '20270110', eventplace: '해운대해수욕장',
           usetimefestival: '무료', playtime: '18:00~22:00', agelimit: '전 연령', sponsor1: '해운대구' }] }, 1))
     expect(await (await load()).detail!('2612918')).toMatchObject({
-      contentid: 'tour-2612918', title: '해운대 빛축제', addr2: '해운대해수욕장', overview: '첫 줄\n둘째 & 줄',
+      contentid: 'tour-2612918', title: '해운대 빛축제', addr2: '해운대해수욕장', overview: '첫 줄\n둘째 & <호두까기인형>',
       homepage: 'https://festival.example/?a=1', price: '무료', playtime: '18:00~22:00', age: '전 연령', organizer: '해운대구',
       eventstartdate: '20261128', eventenddate: '20270110',
     })
