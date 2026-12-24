@@ -8,6 +8,7 @@ import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 const PAGE_SIZE = 1000
 // Keep ended events for a while so that shared links do not break the next day.
 const KEEP_ENDED_DAYS = 30
+const MAX_PERIOD_DAYS = 180
 
 interface Envelope {
   header?: { resultCode?: string }
@@ -106,6 +107,17 @@ function standard(
       return { items: [...byId.values()].filter(it => it.eventenddate >= oldest), truncated }
     },
   }
+}
+
+const dayNumber = (ymd: string) =>
+  Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(4, 6)) - 1, Number(ymd.slice(6, 8))) / 86_400_000
+
+/**
+ * Institutions register year-round programs without their actual dates. Applied
+ * when stored rows are read, so that a link to one is known to be excluded.
+ */
+export function isYearRound({ eventstartdate, eventenddate }: SourceItem): boolean {
+  return dayNumber(eventenddate) - dayNumber(eventstartdate) + 1 > MAX_PERIOD_DAYS
 }
 
 export const fstvl = standard('festival standard data', 'tn_pubr_public_cltur_fstvl_api', 5, festivalRow)
