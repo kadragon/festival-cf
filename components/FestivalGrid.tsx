@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { type FestivalItem } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
 import { createFestivalFeed } from '@/lib/festivalFeed'
+import { cn } from '@/lib/cn'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
 
@@ -22,6 +23,51 @@ interface Props {
 }
 
 const GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+
+const TONES = {
+  ongoing: { rule: 'border-b-2 border-ink', dot: 'animate-pulse rounded-full bg-vermilion', text: 'text-vermilion' },
+  weekend: { rule: 'border-b-2 border-ink', dot: 'rounded-full bg-ink', text: 'text-ink' },
+  upcoming: { rule: 'border-b-2 border-ink', dot: 'rounded-full bg-cheong', text: 'text-cheong' },
+  more: { rule: 'border-b border-line', dot: null, text: 'text-ink-soft' },
+}
+
+interface CardSectionProps {
+  tone: keyof typeof TONES
+  title: string
+  /** English label at the end of the heading. */
+  label?: string
+  items: FestivalItem[]
+  /** Shown instead of the number of cards. */
+  count?: number
+  intro?: ReactNode
+  /** Shown instead of the cards. Without it, a section that has no cards is left out. */
+  empty?: ReactNode
+}
+
+function CardSection({ tone, title, label, items, count = items.length, intro, empty }: CardSectionProps) {
+  if (!items.length && !empty) return null
+  const { rule, dot, text } = TONES[tone]
+  return (
+    <section>
+      <div className={cn('mb-6 flex items-baseline gap-3', rule, 'pb-2')}>
+        {dot && <span className={cn('h-2 w-2', dot)} />}
+        <h2 className={cn('font-mono text-xs font-bold uppercase tracking-[0.18em]', text)}>{title}</h2>
+        <span className="font-mono text-xs text-ink-soft">{count}건</span>
+        {label && (
+          <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">{label}</span>
+        )}
+      </div>
+      {intro}
+      {items.length > 0 ? (
+        <div className={GRID}>
+          {items.map((item) => (
+            <FestivalCard key={item.contentid} item={item} />
+          ))}
+        </div>
+      ) : empty}
+    </section>
+  )
+}
 
 export default function FestivalGrid({
   ongoingItems,
@@ -111,111 +157,30 @@ export default function FestivalGrid({
       </div>
 
       {weekendOnly ? (
-        <section>
-          <div className="mb-6 flex items-baseline gap-3 border-b-2 border-ink pb-2">
-            <span className="h-2 w-2 rounded-full bg-ink" />
-            <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-ink">
-              이번 주말 방문 가능
-            </h2>
-            <span className="font-mono text-xs text-ink-soft">{weekendVisitCount}건</span>
-          </div>
-          <p className="mb-6 font-serif text-sm leading-relaxed text-ink-soft">
-            {weekendVisitCount > weekendVisitItems.length &&
-              `전체 ${weekendVisitCount}건 가운데 ${weekendVisitItems.length}건을 보여 드립니다. 지역을 고르면 더 자세히 볼 수 있습니다. `}
-            운영 여부와 시간은 주최 측 공지를 꼭 확인하세요.
-          </p>
-          {weekendVisitItems.length > 0 ? (
-            <div className={GRID}>
-              {weekendVisitItems.map((item) => (
-                <FestivalCard key={item.contentid} item={item} />
-              ))}
-            </div>
-          ) : (
+        <CardSection
+          tone="weekend"
+          title="이번 주말 방문 가능"
+          items={weekendVisitItems}
+          count={weekendVisitCount}
+          intro={
+            <p className="mb-6 font-serif text-sm leading-relaxed text-ink-soft">
+              {weekendVisitCount > weekendVisitItems.length &&
+                `전체 ${weekendVisitCount}건 가운데 ${weekendVisitItems.length}건을 보여 드립니다. 지역을 고르면 더 자세히 볼 수 있습니다. `}
+              운영 여부와 시간은 주최 측 공지를 꼭 확인하세요.
+            </p>
+          }
+          empty={
             <p className="py-12 text-center font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
               이번 주말에 열리는 축제를 찾지 못했습니다
             </p>
-          )}
-        </section>
+          }
+        />
       ) : (
         <>
-          {ongoingItems.length > 0 && (
-            <section>
-              <div className="mb-6 flex items-baseline gap-3 border-b-2 border-ink pb-2">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-vermilion" />
-                <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-vermilion">
-                  지금 진행중
-                </h2>
-                <span className="font-mono text-xs text-ink-soft">{ongoingItems.length}건</span>
-                <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
-                  Now Open
-                </span>
-              </div>
-              <div className={GRID}>
-                {ongoingItems.map((item) => (
-                  <FestivalCard key={item.contentid} item={item} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {thisWeekendItems.length > 0 && (
-            <section>
-              <div className="mb-6 flex items-baseline gap-3 border-b-2 border-ink pb-2">
-                <span className="h-2 w-2 rounded-full bg-ink" />
-                <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-ink">
-                  이번 주말 시작
-                </h2>
-                <span className="font-mono text-xs text-ink-soft">{thisWeekendItems.length}건</span>
-                <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
-                  This Weekend
-                </span>
-              </div>
-              <div className={GRID}>
-                {thisWeekendItems.map((item) => (
-                  <FestivalCard key={item.contentid} item={item} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {upcomingItems.length > 0 && (
-            <section>
-              <div className="mb-6 flex items-baseline gap-3 border-b-2 border-ink pb-2">
-                <span className="h-2 w-2 rounded-full bg-cheong" />
-                <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-cheong">
-                  다가오는 축제
-                </h2>
-                <span className="font-mono text-xs text-ink-soft">{upcomingItems.length}건</span>
-                <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
-                  Coming Soon
-                </span>
-              </div>
-              <div className={GRID}>
-                {upcomingItems.map((item) => (
-                  <FestivalCard key={item.contentid} item={item} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {extraItems.length > 0 && (
-            <section>
-              <div className="mb-6 flex items-baseline gap-3 border-b border-line pb-2">
-                <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-ink-soft">
-                  더 많은 소식
-                </h2>
-                <span className="font-mono text-xs text-ink-soft">{extraItems.length}건</span>
-                <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
-                  More
-                </span>
-              </div>
-              <div className={GRID}>
-                {extraItems.map((item) => (
-                  <FestivalCard key={item.contentid} item={item} />
-                ))}
-              </div>
-            </section>
-          )}
+          <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoingItems} />
+          <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekendItems} />
+          <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcomingItems} />
+          <CardSection tone="more" title="더 많은 소식" label="More" items={extraItems} />
 
           {loading && (
             <div className={GRID}>
