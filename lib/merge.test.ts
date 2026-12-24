@@ -68,16 +68,17 @@ describe('mergeEvents', () => {
   })
 
   const tagged = (...tags: string[]) => ids(mergeEvents(tags.map((tag, i) =>
-    row('event', `event-${i}`, { title: `송년음악회 ${tag}`.trim() }))))
+    row('event', `event-${i}`, { title: `제10회 송년음악회 ${tag}`.trim() }))))
 
-  it.each([['[오전]', '[오후]'], ['[서울 오전]', '[서울 오후]'], ['[1부]', '［2부］']])(
+  it.each([['[오전]', '[오후]'], ['[서울 오전]', '[서울 오후]'], ['[1부]', '［2부］'], ['[1회]', '[2회]']])(
     'keeps shows apart when only the bracket suffix differs: %s and %s', (a, b) => {
       expect(tagged(a, b)).toEqual(['event-0', 'event-1'])
       expect(tagged('[서울]', a, b, a)).toEqual(['event-0', 'event-2'])
     })
 
   it.each([
-    ['[대학로]', ''], ['[대학로]', '[서울]'], ['[서울]', '[오전]'], ['[오전]', '[ 오전 ]'], ['[2026]', '[제3회]'],
+    ['[대학로]', ''], ['[대학로]', '[서울]'], ['[서울]', '[오전]'], ['[오전]', '[ 오전 ]'], ['[2026]', '[제10회]'],
+    ['[서울특별시]', '[오전]'], ['[충청북도]', '[오전]'], ['[서울/오전]', '[오전]'],
   ])('merges titles with the suffixes "%s" and "%s"', (a, b) => {
     expect(tagged(a, b)).toEqual(['event-0'])
     expect(tagged(b, a)).toEqual(['event-0'])

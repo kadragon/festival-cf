@@ -1,4 +1,4 @@
-import { AREA_CODES } from './areaCodes'
+import { AREA_CODES, regionFromAddress } from './areaCodes'
 import { SOURCE_IDS, type FestivalItem, type SourceId } from './sources/types'
 
 function compact(text: string): string {
@@ -6,6 +6,7 @@ function compact(text: string): string {
 }
 
 const TRAILING_TAG = /\[([^\]]*)\]\s*$/
+const trailingTag = (title: string) => title.normalize('NFKC').match(TRAILING_TAG)?.[1] ?? ''
 
 /** Drop the year and the edition, on which sources disagree. */
 const withoutNumbers = (text: string) => text
@@ -18,17 +19,20 @@ const titleKey = (title: string) => compact(withoutNumbers(title.normalize('NFKC
 
 // KOPIS also tags the theatre district. 광주 and 전남 share one region label.
 const REGION_TAGS = new Set([...AREA_CODES.map(({ name }) => name), '광주', '전남', '대학로'])
+// 서울특별시 or 충청북도, but not a longer word that only starts with a region.
+const isRegion = (word: string) => REGION_TAGS.has(word) || (/[시도]$/.test(word) && regionFromAddress(word) !== '')
 
 /** The trailing tag without the words that name a region or one of the districts. */
 function showTag(title: string, districts: string[]): string {
-  const tag = title.normalize('NFKC').match(TRAILING_TAG)?.[1] ?? ''
-  return withoutNumbers(tag).split(/\s+/).map(compact)
-    .filter(word => !REGION_TAGS.has(word) && !districts.some(it => it === word || it.slice(0, -1) === word))
+  return withoutNumbers(trailingTag(title)).split(/[^\p{L}\p{N}]+/u).map(compact)
+    .filter(word => !isRegion(word) && !districts.some(it => it === word || it.slice(0, -1) === word))
     .join('')
 }
 
-/** Two different tags, as in the [오전] and the [오후] show. */
+/** Two different tags, as in the [오전] and the [오후] show or in [1회] and [2회]. */
 function tagsConflict(a: string, b: string, districts: string[]): boolean {
+  // The title can hold the edition of the event as well, so compare the tags alone.
+  if (editionsConflict(trailingTag(a), trailingTag(b))) return true
   const [x, y] = [showTag(a, districts), showTag(b, districts)]
   return x !== '' && y !== '' && x !== y
 }
