@@ -2,7 +2,7 @@
 
 Generator and evaluator are **separate roles**. An agent grading its own work leans lenient — have an independent reviewer (a separate agent or session) grade against this rubric, never self-review for the pass/fail decision.
 
-Unit tests run with Vitest (`pnpm test`, files `app/**/*.test.tsx` and `lib/**/*.test.ts`). The mechanical gate **matches CI** (`.github/workflows/ci.yml`): `pnpm exec tsc --noEmit`, `pnpm test`, then `pnpm build:worker`. `pnpm build` alone is insufficient — it skips the Workers bundle, so a change can build under Next.js yet fail the OpenNext/Workers compile that CI and deploy enforce. Behavioural checks run against `pnpm preview` (Workers runtime on `http://localhost:8787`) or code review.
+Unit tests run with Vitest (`pnpm test`, files `app/**/*.test.tsx`, `components/**/*.test.tsx` and `lib/**/*.test.ts`). The mechanical gate **matches CI** (`.github/workflows/ci.yml`): `pnpm exec tsc --noEmit`, `pnpm test`, then `pnpm build:worker`. `pnpm build` alone is insufficient — it skips the Workers bundle, so a change can build under Next.js yet fail the OpenNext/Workers compile that CI and deploy enforce. Behavioural checks run against `pnpm preview` (Workers runtime on `http://localhost:8787`) or code review.
 
 ## Criteria
 

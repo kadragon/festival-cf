@@ -1,12 +1,12 @@
 'use client'
 
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AREA_CODES } from '@/lib/areaCodes'
+import { AREA_CODES, regionFromQuery } from '@/lib/areaCodes'
 
 export default function AreaFilter() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const current = searchParams.get('area') ?? ''
+  const current = regionFromQuery(searchParams.get('area') ?? '')
 
   function select(code: string) {
     const params = new URLSearchParams()
