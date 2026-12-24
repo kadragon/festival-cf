@@ -67,6 +67,30 @@ describe('mergeEvents', () => {
     expect(titled('정기연주회')).toHaveLength(1)
   })
 
+  const tagged = (...tags: string[]) => ids(mergeEvents(tags.map((tag, i) =>
+    row('event', `event-${i}`, { title: `송년음악회 ${tag}`.trim() }))))
+
+  it.each([['[오전]', '[오후]'], ['[서울 오전]', '[서울 오후]'], ['[1부]', '［2부］']])(
+    'keeps shows apart when only the bracket suffix differs: %s and %s', (a, b) => {
+      expect(tagged(a, b)).toEqual(['event-0', 'event-1'])
+      expect(tagged('[서울]', a, b, a)).toEqual(['event-0', 'event-2'])
+    })
+
+  it.each([
+    ['[대학로]', ''], ['[대학로]', '[서울]'], ['[서울]', '[오전]'], ['[오전]', '[ 오전 ]'], ['[2026]', '[제3회]'],
+  ])('merges titles with the suffixes "%s" and "%s"', (a, b) => {
+    expect(tagged(a, b)).toEqual(['event-0'])
+    expect(tagged(b, a)).toEqual(['event-0'])
+  })
+
+  it.each(['[수원]', '[경기 수원]', '[수원시]'])('reads %s as the district of the event', tag => {
+    const suwon = { areacode: '경기', addr2: '경기아트센터' }
+    expect(mergeEvents([
+      row('kopis', 'kopis-PF1', { ...suwon, title: `송년음악회 ${tag}`, sigungucode: '' }),
+      row('event', 'event-a', { ...suwon, title: '송년음악회 [오후]', sigungucode: '수원시' }),
+    ])).toHaveLength(1)
+  })
+
   it('remembers an edition that the kept title lacks', () => {
     const merged = mergeEvents([
       row('tour', 'tour-1', { title: '정기연주회' }), row('fstvl', 'fstvl-a', { title: '제3회 정기연주회' }),
