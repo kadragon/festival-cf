@@ -129,7 +129,8 @@ export default function FestivalGrid({
   }, [loadMore, weekendOnly])
 
   const allSources = [...sources, ...laterSources]
-  const notice = <SourceNotice sources={allSources} />
+  // The weekend list holds only the first page load, so a source that arrived later still needs a reload there.
+  const notice = <SourceNotice sources={weekendOnly ? sources : allSources} />
   const credits = <SourceCredits sources={allSources} />
 
   if (
