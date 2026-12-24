@@ -10,7 +10,7 @@ import { kopis } from './sources/kopis'
 import { event, fstvl, isYearRound } from './sources/standard'
 import { tour } from './sources/tour'
 import { 
-  SOURCE_IDS, toDetail, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
+  SOURCE_IDS, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
 } from './sources/types'
 
 export type { SourceStatus } from './snapshot'
@@ -77,6 +77,13 @@ export type FestivalLookup =
   /** A KCISA link opened after the culture portal closed. */
   | { state: 'retired' }
 
+/** Fill the detail fields that the source left out. */
+function toDetail(source: SourceItem): FestivalDetail {
+  return {
+    overview: '', homepage: '', price: '', playtime: '', age: '', organizer: '', booking: [], ...source,
+  }
+}
+
 export async function fetchFestivalDetail(contentid: string): Promise<FestivalLookup> {
   const id = parseEventId(contentid)
   if (!id) return { state: 'missing' }
@@ -94,7 +101,7 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
   }
   try {
     const detail = await adapter.detail(id.nativeId)
-    return detail ? { state: 'found', detail, storedAt: null } : { state: 'missing' }
+    return detail ? { state: 'found', detail: toDetail(detail), storedAt: null } : { state: 'missing' }
   } catch (err) {
     const stored = await findStored(id.source, contentid)
     if (!stored) throw err
