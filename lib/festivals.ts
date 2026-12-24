@@ -44,43 +44,16 @@ export function orderFestivals(items: FestivalItem[], today: string, pageSize: n
   return [...lead, ...sorted.filter(it => !first.has(it))]
 }
 
-/**
- * Festivals whose [eventstartdate, eventenddate] overlaps the visit window
- * [from, to] (YYYYMMDD) — this weekend's Saturday and Sunday, with `from`
- * raised to today once Saturday has passed. Items with a missing/invalid date
- * or start > end are skipped; duplicates are dropped by contentid (first
- * wins).
- */
-function filterWeekendVisit(
-  items: FestivalItem[],
-  from: string,
-  to: string
-): FestivalItem[] {
-  const seen = new Set<string>()
-  const result: FestivalItem[] = []
-  for (const it of items) {
-    const { eventstartdate: start, eventenddate: end } = it
-    if (!hasValidDates(it)) continue
-    if (start > to || end < from) continue
-    if (seen.has(it.contentid)) continue
-    seen.add(it.contentid)
-    result.push(it)
-  }
-  return result
-}
-
 function splitFestivalTiers(
   items: FestivalItem[],
   today: string,
   weekend: { saturday: string; sunday: string }
 ): FestivalTiers {
-  const eligible = filterEligibleFestivals(items, today)
-  const ongoing = eligible.filter(it => it.eventstartdate <= today)
-  const future = eligible.filter(it => it.eventstartdate > today)
+  const future = items.filter(it => it.eventstartdate > today)
   const startsOnWeekend = (it: FestivalItem) =>
     it.eventstartdate >= weekend.saturday && it.eventstartdate <= weekend.sunday
   return {
-    ongoing,
+    ongoing: items.filter(it => it.eventstartdate <= today),
     thisWeekend: future.filter(startsOnWeekend),
     upcoming: future.filter(it => !startsOnWeekend(it)),
   }
@@ -92,12 +65,15 @@ export function createFestivalClassifier() {
   const today = todayStr()
   const tierWeekend = weekendRange()
 
-  // `items` is the first page. The visit list draws on `all` of the region's events.
-  return (items: FestivalItem[], all: FestivalItem[] = items) => {
-    const tiers = splitFestivalTiers(items, today, tierWeekend)
+  // The visit list draws on `all` of the region's events. Both lists come from
+  // fetchFestivals, which has already left out invalid dates, ended events and
+  // repeated IDs.
+  return (firstPage: FestivalItem[], all: FestivalItem[]) => {
+    const tiers = splitFestivalTiers(firstPage, today, tierWeekend)
     const weekend = weekendRange()
+    // Once Saturday has passed, an event must still be open today.
     const from = weekend.saturday > today ? weekend.saturday : today
-    const visits = filterWeekendVisit(all, from, weekend.sunday)
+    const visits = all.filter(it => it.eventstartdate <= weekend.sunday && it.eventenddate >= from)
     return {
       ...tiers,
       weekend,

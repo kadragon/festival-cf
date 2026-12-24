@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { item, type FestivalItem } from './sources/types'
+import { todayStr } from './date'
 import { createFestivalClassifier, filterEligibleFestivals, orderFestivals } from './festivals'
 
 const SAT = '20261128'
@@ -13,6 +14,12 @@ function fest(contentid: string, start: string, end: string): FestivalItem {
 
 const ids = (items: FestivalItem[]) => items.map((it) => it.contentid)
 
+/** Classify a list that fits on the first page, after the date check that fetchFestivals applies. */
+function classifyAll(items: FestivalItem[]) {
+  const listed = filterEligibleFestivals(items, todayStr())
+  return createFestivalClassifier()(listed, listed)
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -23,7 +30,7 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
   })
 
   function visits(items: FestivalItem[]) {
-    return createFestivalClassifier()(items).weekendVisitItems
+    return classifyAll(items).weekendVisitItems
   }
 
   it('includes a Thursday-to-Saturday festival', () => {
@@ -57,79 +64,54 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
     expect(visits([fest('a', '20261130', '20261205')])).toEqual([])
   })
 
-  it('dedupes by contentid, keeping the first occurrence', () => {
-    const items = [fest('a', '20261128', '20261129'), fest('a', '20261128', '20261129'), fest('b', '20261129', '20261129')]
-    expect(ids(visits(items))).toEqual(['a', 'b'])
-  })
-
-  it('excludes missing and invalid dates', () => {
-    const items = [
-      fest('empty-start', '', '20261129'),
-      fest('empty-end', '20261128', ''),
-      fest('short', '2026112', '20261129'),
-      fest('letters', 'abcdefgh', '20261129'),
-      fest('no-such-day', '20261128', '20261131'),
-      fest('bad-month', '20261328', '20261329'),
-      fest('reversed', '20261129', '20261128'),
-      fest('ok', '20261128', '20261128'),
-    ]
-    expect(ids(visits(items))).toEqual(['ok'])
-  })
-
   it('on Sunday the window starts today, so a festival that ended Saturday is excluded', () => {
     const items = [fest('ended-sat', '20261127', '20261128'), fest('ends-sun', '20261127', '20261129')]
     vi.setSystemTime(new Date('2026-11-29T00:00:00+09:00'))
-    const sections = createFestivalClassifier()(items)
+    const sections = classifyAll(items)
     expect(ids(sections.weekendVisitItems)).toEqual(['ends-sun'])
     expect(sections.weekend).toEqual({ saturday: SAT, sunday: SUN })
   })
-
-  it('does not mutate the input', () => {
-    const items = [fest('a', '20261128', '20261128'), fest('a', '20261128', '20261128')]
-    visits(items)
-    expect(items).toHaveLength(2)
-  })
 })
 
-it('excludes incomplete, invalid and expired dates from festival tiers', () => {
+it('leaves out incomplete, invalid and expired dates', () => {
   const items = [
     fest('missing', '', ''),
     fest('no-start', '', SUN),
     fest('no-end', SUN, ''),
     fest('expired', '20261120', '20261127'),
     fest('reversed', SUN, SAT),
-    fest('invalid', SAT, '20261131'),
+    fest('short', '2026112', SUN),
+    fest('letters', 'abcdefgh', SUN),
+    fest('no-such-day', SAT, '20261131'),
+    fest('bad-month', '20261328', '20261329'),
     fest('today', SAT, SAT),
     fest('tomorrow', SUN, SUN),
     fest('later', '20261201', '20261202'),
   ]
   expect(ids(filterEligibleFestivals(items, SAT))).toEqual(['today', 'tomorrow', 'later'])
   vi.useFakeTimers({ now: new Date('2026-11-28T00:00:00+09:00') })
-  const tiers = createFestivalClassifier()(items)
+  const tiers = classifyAll(items)
   expect(ids(tiers.ongoing)).toEqual(['today'])
   expect(ids(tiers.thisWeekend)).toEqual(['tomorrow'])
   expect(ids(tiers.upcoming)).toEqual(['later'])
 })
 
 describe('first-page festival sections', () => {
-  it('keeps source order and the first matching visit independently of tier order', () => {
+  it('keeps source order in the visit list, whatever the tiers', () => {
     vi.useFakeTimers({ now: new Date('2026-11-27T12:00:00+09:00') })
-    const friday = fest('a', '20261127', '20261127')
-    const saturday = fest('a', SAT, SUN)
-    const ongoing = fest('b', '20261127', SAT)
-    const items = [friday, saturday, ongoing, fest('a', SUN, SUN)]
-    const classify = createFestivalClassifier()
-    const sections = classify(items)
-    expect(sections.ongoing).toEqual([friday, ongoing])
-    expect(ids(sections.thisWeekend)).toEqual(['a', 'a'])
-    expect(sections.weekendVisitItems).toEqual([saturday, ongoing])
+    const items = [fest('a', '20261127', '20261127'), fest('b', SAT, SUN), fest('c', '20261127', SAT), fest('d', SUN, SUN)]
+    const sections = classifyAll(items)
+    expect(ids(sections.ongoing)).toEqual(['a', 'c'])
+    expect(ids(sections.thisWeekend)).toEqual(['b', 'd'])
+    expect(ids(sections.weekendVisitItems)).toEqual(['b', 'c', 'd'])
   })
 
   it('uses the new visit weekend but the original tiers when a fetch crosses into Monday', () => {
     vi.useFakeTimers({ now: new Date('2026-11-29T23:59:59+09:00') })
     const classify = createFestivalClassifier()
     vi.setSystemTime(new Date('2026-11-30T00:00:00+09:00'))
-    const sections = classify([fest('sun', SUN, SUN), fest('next', '20261205', '20261206')])
+    const items = [fest('sun', SUN, SUN), fest('next', '20261205', '20261206')]
+    const sections = classify(items, items)
     expect(ids(sections.ongoing)).toEqual(['sun'])
     expect(ids(sections.upcoming)).toEqual(['next'])
     expect(ids(sections.weekendVisitItems)).toEqual(['next'])
@@ -148,7 +130,7 @@ describe('weekend-start tier (week of Nov 23-29, 2026)', () => {
 
   function tiersAt(now: string) {
     vi.useFakeTimers({ now: new Date(now) })
-    const { ongoing, thisWeekend, upcoming } = createFestivalClassifier()(items)
+    const { ongoing, thisWeekend, upcoming } = classifyAll(items)
     return { ongoing: ids(ongoing), thisWeekend: ids(thisWeekend), upcoming: ids(upcoming) }
   }
 
@@ -189,7 +171,7 @@ describe('year-end boundary (Thu Dec 31, 2026)', () => {
   const later = fest('later', '20270104', '20270110')
 
   it('classifies events and the weekend across the year change', () => {
-    const sections = createFestivalClassifier()([countdown, sunrise, saturday, newYear, later])
+    const sections = classifyAll([countdown, sunrise, saturday, newYear, later])
     expect(ids(sections.ongoing)).toEqual(['countdown'])
     expect(ids(sections.thisWeekend)).toEqual(['saturday', 'new-year'])
     expect(ids(sections.upcoming)).toEqual(['sunrise', 'later'])
