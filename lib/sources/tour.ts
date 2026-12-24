@@ -1,6 +1,6 @@
 import { regionFromLegalDong } from '../areaCodes'
 import { daysFromNowStr, todayStr } from '../date'
-import { decodeEntities, imageUrl, linkFrom, text, type Fields } from './fields'
+import { decodeEntities, imageUrl, linkFrom, stripTags, text, type Fields } from './fields'
 import { eventId } from './ids'
 import { collectPages, countedPage, parseJson, requestDirect, type RequestMode } from './transport'
 import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
@@ -56,7 +56,7 @@ function festival(row: Fields): SourceItem | null {
 }
 
 const plain = (value: unknown) =>
-  decodeEntities(text(value).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim()
+  decodeEntities(stripTags(text(value).replace(/<br\s*\/?>/gi, '\n'))).trim()
 
 export const tour: SourceAdapter = {
   async collect() {
