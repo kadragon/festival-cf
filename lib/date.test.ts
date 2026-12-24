@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   daysFromNowStr,
-  endOfWeekStr,
   festivalStatus,
   todayStr,
   weekendRange,
@@ -30,11 +29,6 @@ describe('KST date helpers at Saturday 00:00 KST (2026-11-28)', () => {
     expect(daysFromNowStr(0)).toBe('20261128')
     expect(daysFromNowStr(-1)).toBe('20261127')
     expect(daysFromNowStr(-28)).toBe('20261031')
-  })
-
-  it('endOfWeekStr is the coming Sunday', () => {
-    freezeKst(2026, 11, 28, 0, 0)
-    expect(endOfWeekStr()).toBe('20261129')
   })
 
   it('weekendRange is Nov 28 (Sat) - Nov 29 (Sun)', () => {
@@ -67,7 +61,6 @@ describe('KST 00:00-09:00 boundary (UTC date lags KST by a day)', () => {
   it('Sunday 00:00 KST: Saturday is yesterday, Sunday is today', () => {
     freezeKst(2026, 11, 29, 0, 0)
     expect(todayStr()).toBe('20261129')
-    expect(endOfWeekStr()).toBe('20261129')
     expect(weekendRange()).toEqual({ saturday: '20261128', sunday: '20261129' })
   })
 
@@ -81,7 +74,6 @@ describe('KST 00:00-09:00 boundary (UTC date lags KST by a day)', () => {
     freezeKst(2026, 11, 30, 0, 0)
     expect(new Date().toISOString()).toBe('2026-11-29T15:00:00.000Z')
     expect(todayStr()).toBe('20261130')
-    expect(endOfWeekStr()).toBe('20261206')
     expect(weekendRange()).toEqual({ saturday: '20261205', sunday: '20261206' })
   })
 
