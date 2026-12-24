@@ -5,6 +5,11 @@ export const AREA_CODES = [
     '경북', '경남', '전북', '전남광주통합', '제주'].map(name => ({ code: name, name })),
 ]
 
+/** The region an `area` query value selects. An unsupported value selects every region (''). */
+export function regionFromQuery(area: string): string {
+  return AREA_CODES.some(({ code }) => code === area) ? area : ''
+}
+
 const ADDRESS_PREFIXES: [RegExp, string][] = [
   [/^서울/, '서울'], [/^인천/, '인천'], [/^대전/, '대전'], [/^대구/, '대구'], [/^부산/, '부산'],
   [/^울산/, '울산'], [/^세종/, '세종'], [/^경기/, '경기'], [/^강원/, '강원'],

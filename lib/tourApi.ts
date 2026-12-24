@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { AREA_CODES } from './areaCodes'
+import { regionFromQuery } from './areaCodes'
 import { todayStr } from './date'
 import { filterEligibleFestivals, orderFestivals } from './festivals'
 import { mergeEvents } from './merge'
@@ -58,7 +58,7 @@ export async function fetchFestivals(area: string) {
   const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
   const results = await Promise.all(active.map(load))
   if (!results.some(it => it.collectedAt)) throw new Error('No event source is available')
-  const region = AREA_CODES.some(({ code }) => code === area) ? area : ''
+  const region = regionFromQuery(area)
   const listed = results.flatMap(({ id, items }) => items.filter(it => !REGISTRY[id].excludes?.(it)).map(listFields))
   const items = filterEligibleFestivals(mergeEvents(listed), todayStr())
     .filter(it => !region || it.areacode === region)
