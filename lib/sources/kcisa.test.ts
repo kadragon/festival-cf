@@ -85,7 +85,7 @@ it.each(['<response><header><resultCode>04</resultCode></header></response>',
   }
 )
 
-it.each(['timeout', '504', '404'])('falls back once on proxy %s without forwarding headers', async failure => {
+it.each(['timeout', '504'])('falls back once on proxy %s without forwarding headers', async failure => {
   const kcisa = await setup(true)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   if (failure === 'timeout') {

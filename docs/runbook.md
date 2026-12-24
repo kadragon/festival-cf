@@ -63,18 +63,18 @@ Production env vars → Cloudflare dashboard → Settings → Variables and Secr
 |----------|----------|---------|
 | `DATA_GO_KR_APIKEY` | Yes | data.go.kr service key (URL-encoded) for the standard datasets and direct access |
 | `KOPIS_API_KEY` | No | KOPIS service key. Performances from KOPIS are off without it |
-| `OPEN_DATA_API_PROXY_URL` | Together with key | Proxy origin for KCISA and TourAPI, without a dataset path |
+| `OPEN_DATA_API_PROXY_URL` | Together with key | Proxy origin for KCISA, without a dataset path |
 | `OPEN_DATA_X_API_KEY` | Together with URL | Proxy auth header |
 
 `OPEN_DATA_API_PROXY_URL` and `OPEN_DATA_X_API_KEY` must both be set or neither.
 
-KCISA and TourAPI use the proxy first and direct access after a timeout, HTTP 5xx or HTTP 404. The standard datasets and KOPIS are always called directly.
+KCISA uses the proxy first and direct access after a timeout or HTTP 5xx. TourAPI, the standard datasets and KOPIS are always called directly, with one retry after a timeout or HTTP 5xx.
 
 ### Source setup
 
 The site works with any subset. A source that is not ready shows as `error` or `disabled` in `sources` of `/api/festivals`.
 
-1. **TourAPI**: subscribe the key to [15101578](https://www.data.go.kr/data/15101578/openapi.do) with the system type "서버구축", because the Worker stores the responses in KV. Allow `/B551011/KorService2/` in opendata-proxy (`DirectPrefixes` in `internal/services/registry.go`) and subscribe the proxy's key too. The proxy covers production if direct access fails there.
+1. **TourAPI**: subscribe the key to [15101578](https://www.data.go.kr/data/15101578/openapi.do) with the system type "서버구축", because the Worker stores the responses in KV. The Worker calls it directly, so opendata-proxy needs no route for it.
 2. **Standard datasets**: subscribe `DATA_GO_KR_APIKEY` to [15013104](https://www.data.go.kr/data/15013104/standard.do) and [15013106](https://www.data.go.kr/data/15013106/standard.do). Approval is automatic.
 3. **KOPIS**: apply for a key at [kopis.or.kr](https://www.kopis.or.kr/por/cs/openapi/openApiInfo.do) and add it as the `KOPIS_API_KEY` secret.
 4. **KCISA** needs nothing. Its list ends on 2027-02-12. Have at least TourAPI running before that day, or the list will hold only the remaining sources.

@@ -104,13 +104,23 @@ describe('transport', () => {
     await expect((await import('./tour')).tour.collect()).rejects.toThrow(/^TourAPI HTTP 403 reason 30$/)
   })
 
-  it('uses direct access when the proxy does not allow the dataset', async () => {
+  it('calls TourAPI directly even when the proxy is configured', async () => {
     stubServer({ DATA_GO_KR_APIKEY: key, OPEN_DATA_API_PROXY_URL: 'https://proxy.example', OPEN_DATA_X_API_KEY: 'px' })
-    fetchMock.mockResolvedValueOnce(new Response('{"error":"Not Found"}', { status: 404 }))
-      .mockResolvedValueOnce(tourJson('', 0))
-    await (await import('./tour')).tour.collect()
-    expect(requested(0).href).not.toContain(key)
-    expect(requested(1).host).toBe('apis.data.go.kr')
+    fetchMock.mockImplementation(async () => tourJson('', 0))
+    const { tour } = await import('./tour')
+    await tour.collect()
+    await tour.detail!('2612918')
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).host)).toEqual(Array(3).fill('apis.data.go.kr'))
+    for (const [, init] of fetchMock.mock.calls) expect(init?.headers).toBeUndefined()
+  })
+
+  it.each(['timeout', '504'])('repeats a direct TourAPI call once after %s', async failure => {
+    stubServer({ DATA_GO_KR_APIKEY: key, OPEN_DATA_API_PROXY_URL: 'https://proxy.example', OPEN_DATA_X_API_KEY: 'px' })
+    if (failure === 'timeout') fetchMock.mockRejectedValueOnce(new DOMException('slow', 'TimeoutError'))
+    else fetchMock.mockResolvedValueOnce(new Response('failed', { status: Number(failure) }))
+    fetchMock.mockResolvedValueOnce(tourJson({ item: [tourRow] }, 1))
+    expect((await (await import('./tour')).tour.collect()).items).toHaveLength(1)
+    expect([requested(0).host, requested(1).host]).toEqual(['apis.data.go.kr', 'apis.data.go.kr'])
   })
 
   it.each(['tour', 'kcisa'] as const)('reports %s as not configured without any key', async source => {

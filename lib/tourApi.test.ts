@@ -70,8 +70,7 @@ describe('fetchFestivals', () => {
   })
 
   it('keeps the KCISA list with only the current production settings', async () => {
-    routes.KorService2 = () => new Response('{"error":"Not Found"}', { status: 404 })
-    routes.cltur_fstvl = routes.pblprfr_event = () => new Response('denied', { status: 403 })
+    routes.KorService2 = routes.cltur_fstvl = routes.pblprfr_event = () => new Response('denied', { status: 403 })
     const { items, sources } = await (await api(CURRENT_KEYS)).fetchFestivals('')
     expect(items.map(it => it.contentid)).toEqual(['384565'])
     expect(states(sources)).toEqual({ tour: 'error', fstvl: 'error', kcisa: 'ok', kopis: 'disabled', event: 'error' })

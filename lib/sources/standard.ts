@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
 import { linkFrom, text, type Fields } from './fields'
-import { collectPages, parseJson, requestStandard } from './transport'
+import { collectPages, parseJson, requestDirect } from './transport'
 import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 
 const PAGE_SIZE = 1000
@@ -15,9 +15,9 @@ interface Envelope {
 }
 
 async function request(source: string, dataset: string, page: number) {
-  const json = parseJson(source, await requestStandard(source, dataset, {
+  const json = parseJson(source, await requestDirect(source, `https://api.data.go.kr/openapi/${dataset}`, {
     type: 'json', pageNo: String(page), numOfRows: String(PAGE_SIZE),
-  })) as Envelope & { response?: Envelope }
+  }, 'collect')) as Envelope & { response?: Envelope }
   // Responses have been seen with and without the outer wrapper.
   const { header, body } = json.response ?? json
   if (header?.resultCode === '03') return { rows: [], hasMore: false }
