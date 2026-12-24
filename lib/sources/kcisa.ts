@@ -1,0 +1,85 @@
+import { regionFromAddress } from '../areaCodes'
+import { decodeEntities, imageUrl, webUrl } from './fields'
+import { collectPages, parseXml, requestGateway, type RequestMode } from './transport'
+import { item, toDetail, type SourceAdapter, type SourceItem } from './types'
+
+// The portal closes on this day, so the list stops using it from then on.
+export const KCISA_END = '20270212'
+
+const PAGE_SIZE = 50
+const MAX_PAGES = 5
+
+type RecordFields = Record<string, string>
+
+type Operation = 'area2' | 'detail2'
+
+function parseResponse(xml: string, operation: Operation) {
+  const { response } = parseXml('KCISA', xml)
+  if (response?.header?.resultCode !== '00') throw new Error('KCISA request failed')
+  const items = response.body?.items
+  if (items === '') return { records: [], count: response.body.totalCount }
+  if (!Array.isArray(items?.item)) throw new Error('Missing KCISA items')
+  const records: RecordFields[] = []
+  for (const row of items.item) {
+    if (!row || !/^\d+$/.test(row.seq) || !row.title ||
+        Object.values(row).some(value => typeof value !== 'string')) {
+      if (operation === 'area2') continue
+      throw new Error('Invalid KCISA record')
+    }
+    // KCISA can embed HTML entities inside XML-escaped text.
+    for (const key of Object.keys(row)) row[key] = decodeEntities(row[key])
+    records.push(row)
+  }
+  if (!records.length) throw new Error('Invalid KCISA record')
+  return { records, count: response.body.totalCount }
+}
+
+async function request(operation: Operation, params: Record<string, string>, mode: RequestMode) {
+  return parseResponse(await requestGateway('KCISA', `/B553457/cultureinfo/${operation}`, params, mode), operation)
+}
+
+function festival(row: RecordFields): SourceItem {
+  return item({
+    contentid: row.seq,
+    sources: ['kcisa'],
+    title: row.title,
+    eventstartdate: row.startDate ?? '',
+    eventenddate: row.endDate ?? '',
+    addr1: row.placeAddr || [row.area, row.sigungu].filter(Boolean).join(' '),
+    addr2: row.place ?? '',
+    areacode: regionFromAddress(row.area || row.placeAddr || ''),
+    sigungucode: (row.sigungu ?? '').split(' ')[0],
+    firstimage: imageUrl(row.imgUrl || row.thumbnail),
+    mapx: row.gpsX ?? '',
+    mapy: row.gpsY ?? '',
+    tel: row.phone ?? '',
+  })
+}
+
+export const kcisa: SourceAdapter = {
+  async collect() {
+    const { rows, truncated } = await collectPages(async page => {
+      const { records, count } = await request('area2', {
+        PageNo: String(page), numOfrows: String(PAGE_SIZE), serviceTp: 'B', sortStdr: '1',
+      }, 'collect')
+      if (!/^\d+$/.test(count)) throw new Error('Invalid KCISA totalCount')
+      return {
+        rows: records.map(festival),
+        hasMore: Number(count) > page * PAGE_SIZE,
+        lastPage: Math.ceil(Number(count) / PAGE_SIZE),
+      }
+    }, MAX_PAGES)
+    return { items: rows, truncated }
+  },
+  async detail(seq) {
+    const { records } = await request('detail2', { seq }, 'detail')
+    const row = records[0]
+    if (!row) return null
+    return toDetail({
+      ...festival(row),
+      overview: row.contents1 ?? '',
+      homepage: webUrl(row.url) || webUrl(row.placeUrl),
+      price: row.price ?? '',
+    })
+  },
+}

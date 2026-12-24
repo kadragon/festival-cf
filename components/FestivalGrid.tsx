@@ -10,6 +10,8 @@ interface Props {
   ongoingItems: FestivalItem[]
   thisWeekendItems: FestivalItem[]
   weekendVisitItems: FestivalItem[]
+  /** Every event open this weekend, including those beyond weekendVisitItems. */
+  weekendVisitCount: number
   upcomingItems: FestivalItem[]
   initialHasMore: boolean
   area: string
@@ -22,6 +24,7 @@ export default function FestivalGrid({
   ongoingItems,
   thisWeekendItems,
   weekendVisitItems,
+  weekendVisitCount,
   upcomingItems,
   initialHasMore,
   area,
@@ -127,11 +130,12 @@ export default function FestivalGrid({
             <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-ink">
               이번 주말 방문 가능
             </h2>
-            <span className="font-mono text-xs text-ink-soft">{weekendVisitItems.length}건</span>
+            <span className="font-mono text-xs text-ink-soft">{weekendVisitCount}건</span>
           </div>
           <p className="mb-6 font-serif text-sm leading-relaxed text-ink-soft">
-            처음 불러온 목록 기준이라 일부 축제가 빠졌을 수 있습니다. 운영 여부와 시간은 주최 측
-            공지를 꼭 확인하세요.
+            {weekendVisitCount > weekendVisitItems.length &&
+              `전체 ${weekendVisitCount}건 가운데 ${weekendVisitItems.length}건을 보여 드립니다. 지역을 고르면 더 자세히 볼 수 있습니다. `}
+            운영 여부와 시간은 주최 측 공지를 꼭 확인하세요.
           </p>
           {weekendVisitItems.length > 0 ? (
             <div className={GRID}>

@@ -1,0 +1,47 @@
+# Multi-source event data
+
+KCISA closes the culture portal behind the current API on 2027-02-12 and names no replacement ([notice](https://www.data.go.kr/bbs/ntc/selectNotice.do?originId=NOTICE_0000000005235)). Visitors need the same list, filters and detail pages from sources that stay available, including when one of them fails.
+
+## Why TourAPI was dropped before
+
+The transport failed, not TourAPI. Evidence from 2026-12-24:
+
+- Until 2026-12-18 the Worker reached every data.go.kr API through a Cloud Run proxy whose connections had hung since 2026-12-11. Worker logs show TourAPI requests ending in HTTP 500 after 30 s. KCISA timed out on the same proxy after PR #53 replaced TourAPI.
+- KCISA recovered when the Worker's proxy secret changed on 2026-12-18 at 20:41 KST. TourAPI was never tried on the new proxy.
+- opendata-proxy removed its TourAPI routes the same evening. It now returns 404 for `/B551011/KorService2/`.
+- A throwaway probe on Workers (KIX) with a fake key reached TourAPI, the standard datasets and KOPIS over HTTPS. Each answered with its own "key not registered" error. Production can run in another location, where direct access is unverified.
+
+## Sources
+
+| ID prefix | Source | Request | Refresh | Stored in KV |
+|---|---|---|---|---|
+| `tour-` | KTO TourAPI `KorService2` | `searchFestival2`; `detailCommon2` + `detailIntro2` | 30 min | No |
+| `fstvl-` | National festival standard data | `tn_pubr_public_cltur_fstvl_api` | 12 h | Yes |
+| `kopis-` | KOPIS | `pblprfr`; `pblprfr/{id}` + `prfplc/{id}` | 6 h | Yes |
+| `event-` | National performance standard data | `tn_pubr_public_pblprfr_event_info_api` | 12 h | Yes |
+| none (digits) | KCISA, until 2027-02-11 | `area2`; `detail2` | 30 min | Yes |
+
+Constraints that shaped the adapters:
+
+- **TourAPI.** The [KTO FAQ](https://conlab.visitkorea.or.kr/TAP/#/faq) defines the ordinary usage type as not storing responses on a server, so its rows live in Worker memory only. The manual does not say whether `eventStartDate` matches the start date or an overlap. The adapter asks for one year back and filters by end date. Since 2026-01-12 the old area and category codes are empty. Region comes from `lDongRegnCd` (12 is 전남광주통합) and `lclsSystm2` EV02 marks performances. `Type3` images allow no modification, so they are never cropped or overlaid. The development quota is 1,000 calls a day.
+- **Standard data.** Rows have no ID, so the ID is a hash of name, start date, venue and institution. A change to one of those changes the link. Ended events stay reachable for 30 days. Pages hold up to 1,000 rows. On 2026-12-24 the files held 28 current festivals of 1,384 rows and 46 current performances in the first 10,000 of 10,774.
+- **KOPIS.** A request spans at most 31 days, 100 rows and 20 calls a second. There is no total. Errors arrive as HTTP 200. The list covers today and the next 30 days. The credit line is mandatory. Poster reuse terms are not published, so posters are shown whole.
+- **KCISA.** Kept so production loses nothing before the other sources are set up.
+
+## Flow
+
+`lib/tourApi.ts` stays the only entry point for pages and routes. `lib/sources/*` holds one adapter per source, and `lib/snapshot.ts` keeps the last good collection.
+
+1. Load every source at once. A fresh snapshot is served as is, an old one is served while it refreshes in the background, and one older than three times its refresh time is refreshed first for at most 4 s.
+2. A failed refresh keeps the last good rows, marks them stale and waits 10 minutes before the next attempt. Every source reports `ok`, `empty`, `stale`, `pending`, `error` or `disabled`.
+3. Merge duplicates, filter by region and date, order, then cut pages of 50. The page fails only when no source has data and at least one failed.
+
+**Merging.** Two events merge only with the same region, start and end dates and normalized title, no conflicting edition number, and a matching venue. Rows of one source merge only in the standard data, which has no IDs and holds repeated submissions. Two festivals may match on the district instead. Performances may not, because one show often plays several halls of a city. The source order is TourAPI, festival data, KCISA, KOPIS, performance data. The first supplies the ID and the others fill empty fields.
+
+**Order.** Festivals precede performances, each by start date. The first page reserves room for upcoming events so that a long list of ongoing ones cannot hide them. The weekend filter reads the whole list instead of the first page.
+
+**Detail.** The ID prefix selects the source. TourAPI, KOPIS and KCISA are asked live. If that fails, the stored list row is shown and marked as older data. Old numeric links go to KCISA only. After it closes they explain the shutdown and are never read as another source's ID.
+
+## Rollout
+
+No new key is needed to merge. Without the proxy route TourAPI tries direct access, and without `KOPIS_API_KEY` KOPIS is off. KCISA keeps serving the current list either way. See the runbook for the setup steps.

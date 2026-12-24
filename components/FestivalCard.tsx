@@ -33,9 +33,11 @@ export default function FestivalCard({ item }: Props) {
               alt={item.title}
               fill
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              className={item.imageWhole
+                ? 'object-contain'
+                : 'object-cover transition-transform duration-500 group-hover:scale-105'}
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-ink/25 to-transparent" />
+            {!item.imageWhole && <div className="absolute inset-0 bg-gradient-to-t from-ink/25 to-transparent" />}
           </>
         ) : (
           <div className="flex h-full items-center justify-center bg-paper-2">

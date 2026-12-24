@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { mergeEvents } from './merge'
+import { item, type SourceId, type SourceItem } from './sources/types'
+
+function row(source: SourceId, contentid: string, fields: Partial<SourceItem> = {}) {
+  return item({
+    contentid, sources: [source], title: '해운대 빛축제', areacode: '부산', sigungucode: '해운대구',
+    addr2: '해운대해수욕장', eventstartdate: '20261128', eventenddate: '20270110', ...fields,
+  })
+}
+const ids = (items: { contentid: string }[]) => items.map(it => it.contentid)
+
+describe('mergeEvents', () => {
+  it('merges one festival from three sources, keeping the first ID and filling gaps', () => {
+    const merged = mergeEvents([
+      row('kcisa', '409616', { title: '제13회 해운대 빛축제', firstimage: 'https://img/k.jpg', addr2: '구남로' }),
+      row('fstvl', 'fstvl-a', { title: '2026 해운대빛축제', tel: '051', mapx: '129', mapy: '35' }),
+      row('tour', 'tour-1'),
+    ])
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({
+      contentid: 'tour-1', sources: ['tour', 'fstvl', 'kcisa'], addr2: '해운대해수욕장',
+      tel: '051', mapx: '129', mapy: '35', firstimage: 'https://img/k.jpg',
+    })
+  })
+
+  it('takes the image licence together with the image', () => {
+    const [merged] = mergeEvents([
+      row('tour', 'tour-1'), row('kopis', 'kopis-PF1', { firstimage: 'https://img/p.gif', imageWhole: true }),
+    ])
+    expect(merged).toMatchObject({ firstimage: 'https://img/p.gif', imageWhole: true })
+  })
+
+  it.each([
+    ['another region', { areacode: '울산' }],
+    ['another start date', { eventstartdate: '20261129' }],
+    ['another end date', { eventenddate: '20270111' }],
+    ['another title', { title: '해운대 모래축제' }],
+    ['another district and venue', { sigungucode: '수영구', addr2: '광안리' }],
+    ['an unknown region', { areacode: '' }],
+  ])('keeps events with %s apart', (_, fields) => {
+    expect(ids(mergeEvents([row('tour', 'tour-1'), row('fstvl', 'fstvl-a', fields)]))).toEqual(['tour-1', 'fstvl-a'])
+  })
+
+  it('needs the same venue for performances even in one district', () => {
+    const show = { title: '호두까기인형', sigungucode: '강남구', areacode: '서울' }
+    const items = [
+      row('kopis', 'kopis-PF1', { ...show, title: '호두까기인형 [서울]', addr2: '예술의전당 오페라극장' }),
+      row('event', 'event-a', { ...show, addr2: '예술의전당' }),
+      row('event', 'event-b', { ...show, addr2: '강남문화회관' }),
+    ]
+    const merged = mergeEvents(items)
+    expect(ids(merged)).toEqual(['kopis-PF1', 'event-b'])
+    expect(merged[0].sources).toEqual(['kopis', 'event'])
+  })
+
+  it('merges a repeated standard data row, which has no ID of its own', () => {
+    const merged = mergeEvents([row('fstvl', 'fstvl-a'), row('fstvl', 'fstvl-b', { addr2: '해운대해수욕장 일원' })])
+    expect(merged).toHaveLength(1)
+    expect(merged[0].sources).toEqual(['fstvl'])
+  })
+
+  it('keeps different editions apart but accepts a missing one', () => {
+    const titled = (title: string) => mergeEvents([
+      row('tour', 'tour-1', { title: '제12회 정기연주회' }), row('fstvl', 'fstvl-a', { title })])
+    expect(titled('제3회 정기연주회')).toHaveLength(2)
+    expect(titled('정기연주회')).toHaveLength(1)
+  })
+
+  it('never merges two IDs of one source but drops a repeated ID', () => {
+    expect(ids(mergeEvents([row('tour', 'tour-1'), row('tour', 'tour-2'), row('tour', 'tour-1')])))
+      .toEqual(['tour-1', 'tour-2'])
+  })
+
+  it('does not treat a title made only of a year and an edition as a match', () => {
+    const items = [row('tour', 'tour-1', { title: '제3회 2026' }), row('fstvl', 'fstvl-a', { title: '제4회 2026' })]
+    expect(mergeEvents(items)).toHaveLength(2)
+  })
+})

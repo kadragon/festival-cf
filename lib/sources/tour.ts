@@ -1,0 +1,106 @@
+import { regionFromLegalDong } from '../areaCodes'
+import { daysFromNowStr, todayStr } from '../date'
+import { decodeEntities, imageUrl, linkFrom, text, type Fields } from './fields'
+import { collectPages, parseJson, requestGateway, type RequestMode } from './transport'
+import { districtOf, item, toDetail, type SourceAdapter, type SourceItem } from './types'
+
+const PAGE_SIZE = 1000
+const MAX_PAGES = 15
+const FESTIVAL_TYPE = '15'
+// The manual does not say whether eventStartDate also returns events already
+// running, so ask from a year back and filter by end date here.
+const LOOK_BACK_DAYS = 365
+
+interface Envelope {
+  response?: {
+    header?: { resultCode?: string }
+    body?: { totalCount?: number | string; items?: '' | { item?: Fields | Fields[] } }
+  }
+}
+
+async function request(operation: string, params: Record<string, string>, mode: RequestMode) {
+  const body = await requestGateway('TourAPI', `/B551011/KorService2/${operation}`, {
+    MobileOS: 'WEB', MobileApp: 'festival', _type: 'json', ...params,
+  }, mode)
+  const { response } = parseJson('TourAPI', body) as Envelope
+  if (response?.header?.resultCode !== '0000') throw new Error('TourAPI request failed')
+  const items = response.body?.items
+  if (items === undefined) throw new Error('Missing TourAPI items')
+  const rows = items ? items.item ?? [] : []
+  return { rows: Array.isArray(rows) ? rows : [rows], total: Number(response.body?.totalCount) }
+}
+
+function festival(row: Fields): SourceItem | null {
+  const id = text(row.contentid)
+  const title = decodeEntities(text(row.title))
+  if (!/^\d+$/.test(id) || !title) return null
+  return item({
+    contentid: `tour-${id}`,
+    sources: ['tour'],
+    kind: text(row.lclsSystm2) === 'EV02' ? 'performance' : 'festival',
+    title,
+    eventstartdate: text(row.eventstartdate),
+    eventenddate: text(row.eventenddate),
+    addr1: text(row.addr1),
+    addr2: text(row.addr2),
+    areacode: regionFromLegalDong(text(row.lDongRegnCd)),
+    sigungucode: districtOf(text(row.addr1)),
+    firstimage: imageUrl(row.firstimage),
+    // Only Type1 permits changes such as cropping.
+    imageWhole: text(row.cpyrhtDivCd) !== 'Type1',
+    mapx: text(row.mapx),
+    mapy: text(row.mapy),
+    tel: text(row.tel),
+  })
+}
+
+const plain = (value: unknown) =>
+  decodeEntities(text(value).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim()
+
+export const tour: SourceAdapter = {
+  async collect() {
+    let size = PAGE_SIZE
+    const { rows, truncated } = await collectPages(async page => {
+      const { rows, total } = await request('searchFestival2', {
+        eventStartDate: daysFromNowStr(-LOOK_BACK_DAYS), arrange: 'A',
+        numOfRows: String(size), pageNo: String(page),
+      }, 'collect')
+      if (!Number.isInteger(total)) throw new Error('Invalid TourAPI totalCount')
+      if (rows.length < Math.min(size, total - (page - 1) * size)) {
+        // The row limit is undocumented. Page on by what the first page allowed.
+        if (page > 1 || !rows.length) throw new Error('TourAPI returned a short page')
+        size = rows.length
+      }
+      return { rows, hasMore: total > page * size, lastPage: Math.ceil(total / size) }
+    }, MAX_PAGES)
+    const items = rows.map(festival).filter(it => it !== null)
+    if (rows.length && !items.length) throw new Error('Invalid TourAPI records')
+    const today = todayStr()
+    return { items: items.filter(it => it.eventenddate >= today), truncated }
+  },
+  async detail(contentId) {
+    if (!/^\d+$/.test(contentId)) return null
+    const [common, intro] = await Promise.all([
+      request('detailCommon2', { contentId }, 'live'),
+      request('detailIntro2', { contentId, contentTypeId: FESTIVAL_TYPE }, 'live'),
+    ])
+    const [row, info] = [common.rows[0], intro.rows[0]]
+    // TourAPI also has places and restaurants under other content types.
+    if (!row || !info || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
+    const base = festival({ ...row, eventstartdate: info.eventstartdate, eventenddate: info.eventenddate })
+    if (!base) throw new Error('Invalid TourAPI record')
+    return toDetail({
+      ...base,
+      addr1: [base.addr1, base.addr2].filter(Boolean).join(' '),
+      addr2: plain(info.eventplace),
+      tel: base.tel || plain(info.sponsor1tel),
+      overview: plain(row.overview),
+      homepage: linkFrom(row.homepage) || linkFrom(info.eventhomepage),
+      price: plain(info.usetimefestival),
+      playtime: plain(info.playtime),
+      age: plain(info.agelimit),
+      organizer: plain(info.sponsor1),
+      booking: plain(info.bookingplace) ? [{ name: plain(info.bookingplace), url: linkFrom(info.bookingplace) }] : [],
+    })
+  },
+}

@@ -9,6 +9,7 @@ declare namespace Cloudflare {
 		DATA_GO_KR_APIKEY: string;
 		OPEN_DATA_API_PROXY_URL: string;
 		OPEN_DATA_X_API_KEY: string;
+		KOPIS_API_KEY: string;
 	}
 }
 interface CloudflareEnv extends Cloudflare.Env {}
@@ -16,7 +17,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "NEXTJS_ENV" | "DATA_GO_KR_APIKEY" | "OPEN_DATA_API_PROXY_URL" | "OPEN_DATA_X_API_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "NEXTJS_ENV" | "DATA_GO_KR_APIKEY" | "OPEN_DATA_API_PROXY_URL" | "OPEN_DATA_X_API_KEY" | "KOPIS_API_KEY">> {}
 }
 
 // Begin runtime types

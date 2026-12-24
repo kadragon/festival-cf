@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
         hostname: 'www.culture.go.kr',
         pathname: '/**',
       },
+      { protocol: 'https', hostname: 'tong.visitkorea.or.kr', pathname: '/**' },
+      { protocol: 'https', hostname: 'kopis.or.kr', pathname: '/upload/**' },
     ],
   },
 }
