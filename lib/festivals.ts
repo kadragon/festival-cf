@@ -45,6 +45,16 @@ export function orderFestivals(items: FestivalItem[], today: string, pageSize: n
 }
 
 /**
+ * Drop incoming events already shown. When a source comes or goes, one event can
+ * return under another source's ID, so the merged IDs count as well.
+ */
+export function withoutShown(shown: FestivalItem[], incoming: FestivalItem[]): FestivalItem[] {
+  const ids = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
+  const seen = new Set(shown.flatMap(ids))
+  return incoming.filter(it => !ids(it).some(id => seen.has(id)))
+}
+
+/**
  * Festivals whose [eventstartdate, eventenddate] overlaps the visit window
  * [from, to] (YYYYMMDD) — this weekend's Saturday and Sunday, with `from`
  * raised to today once Saturday has passed. Items with a missing/invalid date

@@ -29,6 +29,8 @@ export interface FestivalItem {
   title: string
   /** Every source that lists this event. The first one owns contentid. */
   sources: SourceId[]
+  /** IDs of the duplicates merged into this event. */
+  mergedIds?: string[]
   kind: EventKind
   /** The image licence does not allow cropping or an overlay. */
   imageWhole: boolean

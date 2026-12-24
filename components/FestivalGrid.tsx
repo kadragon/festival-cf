@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type FestivalItem } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
+import { withoutShown } from '@/lib/festivals'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
 
@@ -20,7 +21,7 @@ interface Props {
   weekend: { saturday: string; sunday: string }
 }
 
-// Servers can briefly disagree on the list, so do not restart forever.
+// Servers can briefly disagree on the list, so ask the reader before restarting again.
 const MAX_RESTARTS = 3
 
 const GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
@@ -46,11 +47,7 @@ export default function FestivalGrid({
   const restartsRef = useRef(0)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  const initialIds = useRef(
-    new Set(
-      [...ongoingItems, ...thisWeekendItems, ...upcomingItems].map((it) => it.contentid)
-    )
-  )
+  const initialItems = useRef([...ongoingItems, ...thisWeekendItems, ...upcomingItems])
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return
@@ -64,21 +61,18 @@ export default function FestivalGrid({
       const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean; version?: string }
       const newItems = data.items ?? []
       if (newItems.length) {
-        setExtraItems((prev) => {
-          const seen = new Set([
-            ...prev.map((it) => it.contentid),
-            ...initialIds.current,
-          ])
-          return [...prev, ...newItems.filter((it) => !seen.has(it.contentid))]
-        })
+        setExtraItems((prev) => [...prev, ...withoutShown([...initialItems.current, ...prev], newItems)])
       }
-      if (data.version !== versionRef.current && restartsRef.current < MAX_RESTARTS) {
+      if (data.version !== versionRef.current) {
         // A source came or went, so earlier pages may hold events not shown yet.
         // Read them again. The ID check above drops the ones already here.
         versionRef.current = data.version ?? ''
-        restartsRef.current++
         pageRef.current = 1
         setHasMore(true)
+        if (++restartsRef.current > MAX_RESTARTS) {
+          restartsRef.current = 0
+          setLoadFailed(true)
+        }
         return
       }
       pageRef.current++

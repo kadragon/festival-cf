@@ -117,6 +117,20 @@ it('does not let a late failure overwrite a newer success from another isolate',
   expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
 })
 
+it('leaves the stored items alone when a failure cannot see a newer success yet', async () => {
+  let fail = (_: Error) => {}
+  collect.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+  const slow = load()
+  await vi.advanceTimersByTimeAsync(1000)
+  collect.mockResolvedValueOnce(rows('a'))
+  await load()
+  // KV is eventually consistent, so the failing Worker still reads nothing.
+  kv.get.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+  fail(new Error('down'))
+  expect(await slow).toMatchObject({ state: 'error' })
+  expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
+})
+
 it('reports a source without a key as disabled and stores nothing', async () => {
   collect.mockImplementation(async () => {
     const { NotConfiguredError } = await import('./sources/types')

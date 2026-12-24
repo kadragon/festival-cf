@@ -52,7 +52,11 @@ function mayMerge({ event: a, titles }: Group, b: FestivalItem): boolean {
 const FILLABLE = ['addr1', 'addr2', 'sigungucode', 'tel'] as const
 
 function absorb(into: FestivalItem, from: FestivalItem): FestivalItem {
-  const merged = { ...into, sources: [...new Set([...into.sources, ...from.sources])] }
+  const merged = {
+    ...into,
+    sources: [...new Set([...into.sources, ...from.sources])],
+    mergedIds: [...(into.mergedIds ?? []), from.contentid],
+  }
   for (const field of FILLABLE) merged[field] = into[field] || from[field]
   if (!into.firstimage) Object.assign(merged, { firstimage: from.firstimage, imageWhole: from.imageWhole })
   if (!into.mapx || !into.mapy) Object.assign(merged, { mapx: from.mapx, mapy: from.mapy })
