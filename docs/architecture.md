@@ -72,6 +72,6 @@ Env reading: `readEnv()` in `lib/sources/transport.ts` tries `getCloudflareConte
 ## Key Abstractions
 
 1. **Dual-runtime env** — The same source code runs on both Next.js dev server (Node) and Cloudflare Workers. `readEnv()` handles the difference.
-2. **Proxy mode** — Set `OPEN_DATA_API_PROXY_URL` + `OPEN_DATA_X_API_KEY` together to route `apis.data.go.kr` calls (KCISA, TourAPI) through a proxy. `DATA_GO_KR_APIKEY` covers direct access and the standard datasets, whose host the proxy does not serve.
+2. **Proxy mode** — Set `OPEN_DATA_API_PROXY_URL` + `OPEN_DATA_X_API_KEY` together to route KCISA calls through a proxy. `DATA_GO_KR_APIKEY` covers TourAPI and the standard datasets, which are always called directly, and the KCISA fallback.
 3. **Server components by default** — All `components/*.tsx` are React Server Components unless they carry `"use client"`.
 4. **OpenNext adapter** — `open-next.config.ts` + `wrangler.jsonc` translate the Next.js build into a Workers bundle.

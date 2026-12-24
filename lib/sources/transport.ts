@@ -92,10 +92,19 @@ function directUrl(base: string, params: Record<string, string>, key: string) {
   return `${base}?${new URLSearchParams(params)}&serviceKey=${key}`
 }
 
+/** Call a data.go.kr operation without the proxy, once more after a retryable failure. */
+export async function requestDirect(
+  source: string, url: string, params: Record<string, string>, mode: RequestMode
+): Promise<string> {
+  const { DATA_GO_KR_APIKEY: key } = await readEnv()
+  if (!key) throw new NotConfiguredError('DATA_GO_KR_APIKEY not configured')
+  return getTextWithRetry(source, directUrl(url, params, key), mode)
+}
+
 /**
  * Call an apis.data.go.kr operation through the configured proxy, then directly
- * when the proxy cannot serve it: a timeout, HTTP 5xx, or HTTP 404 for a
- * dataset missing from the proxy's allowlist.
+ * when the proxy cannot serve it: a timeout or HTTP 5xx. The proxy must have a
+ * route for the dataset, which it has for KCISA and not for TourAPI.
  */
 export async function requestGateway(
   source: string, path: string, params: Record<string, string>, mode: RequestMode
@@ -105,30 +114,17 @@ export async function requestGateway(
   if (Boolean(proxy) !== Boolean(proxyKey)) {
     throw new Error('Both OPEN_DATA_API_PROXY_URL and OPEN_DATA_X_API_KEY must be set together')
   }
-  const direct = key && directUrl(`https://apis.data.go.kr${path}`, params, key)
-  if (!proxy || !proxyKey) {
-    if (!direct) throw new NotConfiguredError('DATA_GO_KR_APIKEY not configured')
-    return getTextWithRetry(source, direct, mode)
-  }
+  const url = `https://apis.data.go.kr${path}`
+  if (!proxy || !proxyKey) return requestDirect(source, url, params, mode)
   try {
     return await getText(source, `${proxy.replace(/\/$/, '')}${path}?${new URLSearchParams(params)}`, mode, {
       'x-api-key': proxyKey,
     })
   } catch (err) {
-    const unavailable = err instanceof RetryableError || (err instanceof Error && err.message.endsWith('HTTP 404'))
-    if (!direct || !unavailable) throw err
+    if (!key || !(err instanceof RetryableError)) throw err
     console.warn('[sources] proxy unavailable, using direct access:', err.message)
-    return getText(source, direct, mode)
+    return getText(source, directUrl(url, params, key), mode)
   }
-}
-
-/** Call an api.data.go.kr standard dataset. The proxy does not cover this host. */
-export async function requestStandard(
-  source: string, dataset: string, params: Record<string, string>
-): Promise<string> {
-  const { DATA_GO_KR_APIKEY: key } = await readEnv()
-  if (!key) throw new NotConfiguredError('DATA_GO_KR_APIKEY not configured')
-  return getTextWithRetry(source, directUrl(`https://api.data.go.kr/openapi/${dataset}`, params, key), 'collect')
 }
 
 export function parseJson(source: string, text: string): unknown {

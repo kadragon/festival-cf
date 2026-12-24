@@ -1,7 +1,7 @@
 import { regionFromLegalDong } from '../areaCodes'
 import { daysFromNowStr, todayStr } from '../date'
 import { decodeEntities, imageUrl, linkFrom, text, type Fields } from './fields'
-import { collectPages, parseJson, requestGateway, type RequestMode } from './transport'
+import { collectPages, parseJson, requestDirect, type RequestMode } from './transport'
 import { districtOf, item, toDetail, type SourceAdapter, type SourceItem } from './types'
 
 const PAGE_SIZE = 1000
@@ -19,7 +19,7 @@ interface Envelope {
 }
 
 async function request(operation: string, params: Record<string, string>, mode: RequestMode) {
-  const body = await requestGateway('TourAPI', `/B551011/KorService2/${operation}`, {
+  const body = await requestDirect('TourAPI', `https://apis.data.go.kr/B551011/KorService2/${operation}`, {
     MobileOS: 'WEB', MobileApp: 'festival', _type: 'json', ...params,
   }, mode)
   const { response } = parseJson('TourAPI', body) as Envelope

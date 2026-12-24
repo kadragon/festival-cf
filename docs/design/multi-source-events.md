@@ -8,8 +8,8 @@ The transport failed, not TourAPI. Evidence from 2026-12-24:
 
 - Until 2026-12-18 the Worker reached every data.go.kr API through a Cloud Run proxy whose connections had hung since 2026-12-11. Worker logs show TourAPI requests ending in HTTP 500 after 30 s. KCISA timed out on the same proxy after PR #53 replaced TourAPI.
 - KCISA recovered when the Worker's proxy secret changed on 2026-12-18 at 20:41 KST. TourAPI was never tried on the new proxy.
-- opendata-proxy removed its TourAPI routes the same evening. It now returns 404 for `/B551011/KorService2/`.
-- A throwaway probe on Workers (KIX) with a fake key reached TourAPI, the standard datasets and KOPIS over HTTPS. Each answered with its own "key not registered" error. Production can run in another location, where direct access is unverified.
+- opendata-proxy removed its TourAPI routes the same evening. It now returns 404 for `/B551011/KorService2/`, so the Worker calls TourAPI directly.
+- A throwaway probe on Workers (KIX) with a fake key reached TourAPI, the standard datasets and KOPIS over HTTPS. Each answered with its own "key not registered" error. Production later confirmed direct access: 21 of 21 TourAPI calls succeeded once the key was replaced. Before that 3 of 21 had timed out, so a direct call is retried once.
 
 ## Sources
 
@@ -44,4 +44,4 @@ Constraints that shaped the adapters:
 
 ## Rollout
 
-No new key is needed to merge. Without the proxy route TourAPI tries direct access, and without `KOPIS_API_KEY` KOPIS is off. KCISA keeps serving the current list either way. See the runbook for the setup steps.
+No new key is needed to merge. TourAPI needs no proxy route, and without `KOPIS_API_KEY` KOPIS is off. KCISA keeps serving the current list either way. See the runbook for the setup steps.
