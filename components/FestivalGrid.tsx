@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type FestivalItem } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
-import { shownIds, withoutShown } from '@/lib/festivals'
+import { createFestivalFeed } from '@/lib/festivalFeed'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
 
@@ -20,9 +20,6 @@ interface Props {
   area: string
   weekend: { saturday: string; sunday: string }
 }
-
-// Servers can briefly disagree on the list, so ask the reader before restarting again.
-const MAX_RESTARTS = 3
 
 const GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
 
@@ -42,47 +39,27 @@ export default function FestivalGrid({
   const [loading, setLoading] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [weekendOnly, setWeekendOnly] = useState(false)
-  const pageRef = useRef(2)
-  const versionRef = useRef(initialVersion)
-  const restartsRef = useRef(0)
+  const [feed] = useState(() => createFestivalFeed({
+    area, items: [...ongoingItems, ...thisWeekendItems, ...upcomingItems], version: initialVersion,
+  }))
   const sentinelRef = useRef<HTMLDivElement>(null)
-
-  /** IDs of every event received so far, including the duplicates not shown. */
-  const shownRef = useRef(shownIds([...ongoingItems, ...thisWeekendItems, ...upcomingItems]))
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return
     setLoadFailed(false)
     setLoading(true)
     try {
-      const params = new URLSearchParams({ page: String(pageRef.current) })
-      if (area) params.set('area', area)
-      const res = await fetch(`/api/festivals?${params}`)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean; version?: string }
-      const newItems = withoutShown(shownRef.current, data.items ?? [])
-      if (newItems.length) setExtraItems((prev) => [...prev, ...newItems])
-      if (data.version !== versionRef.current) {
-        // A source came or went, so earlier pages may hold events not shown yet.
-        // Read them again. The ID check above drops the ones already here.
-        versionRef.current = data.version ?? ''
-        pageRef.current = 1
-        setHasMore(true)
-        if (++restartsRef.current > MAX_RESTARTS) {
-          restartsRef.current = 0
-          setLoadFailed(true)
-        }
-        return
-      }
-      pageRef.current++
-      setHasMore(data.hasMore ?? false)
+      const step = await feed.next()
+      if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
+      setHasMore(step.hasMore)
+      setLoadFailed(step.paused)
     } catch (err) {
       setLoadFailed(true)
       console.warn('[FestivalGrid] loadMore failed:', err)
     } finally {
       setLoading(false)
     }
-  }, [loading, hasMore, area])
+  }, [loading, hasMore, feed])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
