@@ -34,7 +34,7 @@ Constraints that shaped the adapters:
 
 1. Load every source at once. A fresh snapshot is served as is, an old one is served while it refreshes in the background, and one older than three times its refresh time is refreshed first for at most 4 s.
 2. A failed refresh keeps the last good rows, marks them stale and waits 10 minutes before the next attempt. Every source reports `ok`, `empty`, `stale`, `pending`, `error` or `disabled`.
-3. Merge duplicates, filter by region and date, order, then cut pages of 50. The page fails only when no source has data and at least one failed.
+3. Merge duplicates, filter by region and date, order, then cut pages of 50. The page fails only when no source has data and at least one failed. A source without a single current event has no data, and a failed refresh counts as failed even when stored rows remain. A region without events is an empty list.
 
 **Merging.** Two events merge only with the same region, start and end dates and normalized title, no conflicting edition number, and a matching venue. Rows of one source merge only in the standard data, which has no IDs and holds repeated submissions. Two festivals may match on the district instead. Performances may not, because one show often plays several halls of a city. The source order is TourAPI, festival data, KCISA, KOPIS, performance data. The first supplies the ID and the others fill empty fields.
 

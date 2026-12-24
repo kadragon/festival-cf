@@ -97,6 +97,31 @@ describe('fetchFestivals', () => {
     await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
   })
 
+  const ended = item({
+    contentid: 'event-1', title: '지난 음악회', sources: ['event'], eventstartdate: '20261220', eventenddate: '20261220',
+  })
+  it.each([
+    ['is empty', () => { routes.KorService2 = () => tourJson('', 0) }],
+    ['is empty and its refresh fails', () => { storeSnapshot('tour', []); store.set('event-snapshot/v1/tour/failed', `${Date.now() + 1}`) }],
+    ['holds only ended events', () => { storeSnapshot('event', [ended]) }],
+  ])('fails when the only source with an answer %s', async (_, arrange) => {
+    for (const key of Object.keys(routes)) routes[key] = down
+    arrange()
+    await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
+  })
+
+  it('stays an empty list when every source is empty and none failed', async () => {
+    for (const id of ['tour', 'fstvl', 'kcisa', 'kopis', 'event'] as const) storeSnapshot(id, [])
+    const { items, sources } = await (await api()).fetchFestivals('')
+    expect(items).toEqual([])
+    expect(new Set(sources.map(it => it.state))).toEqual(new Set(['empty']))
+  })
+
+  it('stays an empty list for a region without events while another source is down', async () => {
+    routes.cltur_fstvl = down
+    expect((await (await api()).fetchFestivals('제주')).items).toEqual([])
+  })
+
   it('does not present missing settings as a list without events', async () => {
     await expect((await api({})).fetchFestivals('')).rejects.toThrow('No event source')
   })

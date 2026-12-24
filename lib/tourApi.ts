@@ -57,11 +57,15 @@ function listFields(source: SourceItem): FestivalItem {
 export async function fetchFestivals(area: string) {
   const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
   const results = await Promise.all(active.map(load))
-  if (!results.some(it => it.collectedAt)) throw new Error('No event source is available')
   const region = regionFromQuery(area)
   const listed = results.flatMap(({ id, items }) => items.filter(it => !REGISTRY[id].excludes?.(it)).map(listFields))
-  const items = filterEligibleFestivals(mergeEvents(listed), todayStr())
-    .filter(it => !region || it.areacode === region)
+  const current = filterEligibleFestivals(mergeEvents(listed), todayStr())
+  // An empty source next to a failed one does not prove that there are no events.
+  const failed = results.some(it => it.state === 'error' || it.state === 'stale')
+  if (!current.length && (failed || !results.some(it => it.collectedAt))) {
+    throw new Error('No event source is available')
+  }
+  const items = current.filter(it => !region || it.areacode === region)
   const sources: SourceStatus[] = results.map(({ items: _, ...status }) => status)
   const ordered = orderFestivals(items, todayStr(), PAGE_SIZE)
   return { items: ordered, sources, version: listVersion(ordered) }
