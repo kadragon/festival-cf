@@ -1,4 +1,4 @@
-import { AREA_CODES, regionFromAddress } from './areaCodes'
+import { AREA_CODES } from './areaCodes'
 import { SOURCE_IDS, type FestivalItem, type SourceId } from './sources/types'
 
 function compact(text: string): string {
@@ -18,14 +18,20 @@ const withoutNumbers = (text: string) => text
 const titleKey = (title: string) => compact(withoutNumbers(title.normalize('NFKC').replace(TRAILING_TAG, '')))
 
 // KOPIS also tags the theatre district. 광주 and 전남 share one region label.
-const REGION_TAGS = new Set([...AREA_CODES.map(({ name }) => name), '광주', '전남', '대학로'])
-// 서울특별시 or 충청북도, but not a longer word that only starts with a region.
-const isRegion = (word: string) => REGION_TAGS.has(word) || (/[시도]$/.test(word) && regionFromAddress(word) !== '')
+const REGION_TAGS = new Set([
+  ...AREA_CODES.map(({ name }) => name), '광주', '전남', '대학로',
+  '충청북', '충청남', '전라북', '전라남', '경상북', '경상남',
+])
+// Only whole names such as 서울특별시 or 충청북도. 서울14시 is a show time.
+const isRegion = (word: string) => REGION_TAGS.has(word.replace(/(특별시|광역시|특별자치시|특별자치도|시|도)$/, ''))
+// 수원 for 수원시, but not 남 for 남구, which can mean something else.
+const isDistrict = (word: string, district: string) =>
+  word === district || (word.length > 1 && word === district.slice(0, -1))
 
 /** The trailing tag without the words that name a region or one of the districts. */
 function showTag(title: string, districts: string[]): string {
   return withoutNumbers(trailingTag(title)).split(/[^\p{L}\p{N}]+/u).map(compact)
-    .filter(word => !isRegion(word) && !districts.some(it => it === word || it.slice(0, -1) === word))
+    .filter(word => !isRegion(word) && !districts.some(it => isDistrict(word, it)))
     .join('')
 }
 
