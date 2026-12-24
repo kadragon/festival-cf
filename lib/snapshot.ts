@@ -140,8 +140,6 @@ function describe(id: SourceId, held: Held, expired: boolean): SourceResult {
 
 interface LoadOptions {
   ttl: number
-  /** Whether the source's terms allow keeping its rows in KV. */
-  persist: boolean
   collect: () => Promise<CollectResult>
 }
 
@@ -150,9 +148,8 @@ interface LoadOptions {
  * refreshed in the background. One older than three times `ttl` is refreshed
  * first, for at most WAIT_LIMIT, and served as stale when that does not succeed.
  */
-export async function loadSource(id: SourceId, { ttl, persist, collect }: LoadOptions): Promise<SourceResult> {
-  const { kv: namespace, ctx } = await platform()
-  const kv = persist ? namespace : undefined
+export async function loadSource(id: SourceId, { ttl, collect }: LoadOptions): Promise<SourceResult> {
+  const { kv, ctx } = await platform()
   const held = await read(id, kv)
   const age = Date.now() - (held.snapshot?.collectedAt ?? 0)
   const expired = age >= ttl * 3

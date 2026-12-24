@@ -15,7 +15,7 @@ The transport failed, not TourAPI. Evidence from 2026-12-24:
 
 | ID prefix | Source | Request | Refresh | Stored in KV |
 |---|---|---|---|---|
-| `tour-` | KTO TourAPI `KorService2` | `searchFestival2`; `detailCommon2` + `detailIntro2` | 30 min | No |
+| `tour-` | KTO TourAPI `KorService2` | `searchFestival2`; `detailCommon2` + `detailIntro2` | 6 h | Yes |
 | `fstvl-` | National festival standard data | `tn_pubr_public_cltur_fstvl_api` | 12 h | Yes |
 | `kopis-` | KOPIS | `pblprfr`; `pblprfr/{id}` + `prfplc/{id}` | 6 h | Yes |
 | `event-` | National performance standard data | `tn_pubr_public_pblprfr_event_info_api` | 12 h | Yes |
@@ -23,7 +23,7 @@ The transport failed, not TourAPI. Evidence from 2026-12-24:
 
 Constraints that shaped the adapters:
 
-- **TourAPI.** The [KTO FAQ](https://conlab.visitkorea.or.kr/TAP/#/faq) defines the ordinary usage type as not storing responses on a server, so its rows live in Worker memory only. The manual does not say whether `eventStartDate` matches the start date or an overlap. The adapter asks for one year back and filters by end date. Since 2026-01-12 the old area and category codes are empty. Region comes from `lDongRegnCd` (12 is 전남광주통합) and `lclsSystm2` EV02 marks performances. `Type3` images allow no modification, so they are never cropped or overlaid. The development quota is 1,000 calls a day.
+- **TourAPI.** The [KTO FAQ](https://conlab.visitkorea.or.kr/TAP/#/faq) (FAQ 9) allows storing responses on one's own server or DB for the system type "서버구축", which our application has. The ordinary type does not store them, so a new application needs the same system type. The FAQ says the Korean data can be synchronized after 03:30 KST each day, so 6 hours is fresh enough. The manual does not say whether `eventStartDate` matches the start date or an overlap. The adapter asks for one year back and filters by end date. Since 2026-01-12 the old area and category codes are empty. Region comes from `lDongRegnCd` (12 is 전남광주통합) and `lclsSystm2` EV02 marks performances. `Type3` images allow no modification, so they are never cropped or overlaid. The development quota is 1,000 calls a day.
 - **Standard data.** Rows have no ID, so the ID is a hash of name, start date, venue and institution. A change to one of those changes the link. Ended events stay reachable for 30 days. Pages hold up to 1,000 rows. On 2026-12-24 the files held 28 current festivals of 1,384 rows and 46 current performances in the first 10,000 of 10,774.
 - **KOPIS.** A request spans at most 31 days, 100 rows and 20 calls a second. There is no total. Errors arrive as HTTP 200. The list covers today and the next 30 days. The credit line is mandatory. Poster reuse terms are not published, so posters are shown whole.
 - **KCISA.** Kept so production loses nothing before the other sources are set up.
