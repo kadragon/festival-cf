@@ -7,7 +7,7 @@ import AreaFilter from '@/components/AreaFilter'
 import CardSkeleton from '@/components/CardSkeleton'
 
 interface Props {
-  searchParams: Promise<{ area?: string }>
+  searchParams: Promise<{ area?: string | string[] }>
 }
 
 async function FestivalSection({ area }: { area: string }) {
@@ -53,7 +53,9 @@ async function FestivalSection({ area }: { area: string }) {
 }
 
 export default async function Home({ searchParams }: Props) {
-  const { area = '' } = await searchParams
+  const query = await searchParams
+  // A repeated query value arrives as an array. AreaFilter highlights the first one.
+  const area = [query.area].flat()[0] ?? ''
 
   return (
     <main>
