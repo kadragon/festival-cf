@@ -3,7 +3,7 @@ import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
 import { linkFrom, text, type Fields } from './fields'
 import { eventId } from './ids'
-import { collectPages, parseJson, requestDirect } from './transport'
+import { collectPages, countedPage, parseJson, requestDirect } from './transport'
 import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 
 const PAGE_SIZE = 1000
@@ -33,7 +33,7 @@ async function request(source: string, dataset: string, page: number) {
   if (rows.length < Math.min(PAGE_SIZE, total - (page - 1) * PAGE_SIZE)) {
     throw new Error(`${source} returned a short page`)
   }
-  return { rows, hasMore: total > page * PAGE_SIZE, lastPage: Math.ceil(total / PAGE_SIZE) }
+  return countedPage(rows, total, page, PAGE_SIZE)
 }
 
 const ymd = (value: unknown) => text(value).replace(/-/g, '')

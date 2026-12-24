@@ -2,7 +2,7 @@ import { regionFromLegalDong } from '../areaCodes'
 import { daysFromNowStr, todayStr } from '../date'
 import { decodeEntities, imageUrl, linkFrom, text, type Fields } from './fields'
 import { eventId } from './ids'
-import { collectPages, parseJson, requestDirect, type RequestMode } from './transport'
+import { collectPages, countedPage, parseJson, requestDirect, type RequestMode } from './transport'
 import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 
 const PAGE_SIZE = 1000
@@ -72,7 +72,7 @@ export const tour: SourceAdapter = {
         if (page > 1 || !rows.length) throw new Error('TourAPI returned a short page')
         size = rows.length
       }
-      return { rows, hasMore: total > page * size, lastPage: Math.ceil(total / size) }
+      return countedPage(rows, total, page, size)
     }, MAX_PAGES)
     const items = rows.map(festival).filter(it => it !== null)
     if (rows.length && !items.length) throw new Error('Invalid TourAPI records')

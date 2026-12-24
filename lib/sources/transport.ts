@@ -154,6 +154,11 @@ export interface Page<T> {
   lastPage?: number
 }
 
+/** A page of a source that reports how many rows it has in all. */
+export function countedPage<T>(rows: T[], total: number, page: number, size: number): Page<T> {
+  return { rows, hasMore: total > page * size, lastPage: Math.ceil(total / size) }
+}
+
 /** Read pages in small parallel batches until the source runs out or `maxPages` is reached. */
 export async function collectPages<T>(
   fetchPage: (page: number) => Promise<Page<T>>, maxPages: number, batch = 4

@@ -106,6 +106,17 @@ describe('fetchFestivals', () => {
     expect((await fetchFestivals('없는곳')).items).toHaveLength(5)
   })
 
+  it('lists each ID once and only with valid dates that have not passed', async () => {
+    const row = (contentid: string, eventstartdate: string, eventenddate: string) =>
+      item({ contentid, title: contentid, sources: ['tour'], areacode: '서울', eventstartdate, eventenddate })
+    storeSnapshot('tour', [
+      row('tour-1', '20261224', '20261224'), row('tour-1', '20261225', '20261226'), row('tour-2', '20261201', '20261223'),
+      row('tour-3', '', '20261231'), row('tour-4', '20261224', '20261131'), row('tour-5', '20261231', '20261224'),
+    ])
+    const { items } = await (await api()).fetchFestivals('')
+    expect(items.map(it => it.contentid).filter(id => id.startsWith('tour-'))).toEqual(['tour-1'])
+  })
+
   it('pages through every merged event exactly once', async () => {
     routes.KorService2 = () => tourJson({ item: Array.from({ length: 120 }, (_, i) => ({ ...tourRow, contentid: `${i}` })) }, 120)
     const { fetchFestivals, festivalPage } = await api()

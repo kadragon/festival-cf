@@ -1,7 +1,7 @@
 import { regionFromAddress } from '../areaCodes'
 import { decodeEntities, imageUrl, webUrl } from './fields'
 import { eventId } from './ids'
-import { collectPages, parseXml, requestGateway, type RequestMode } from './transport'
+import { collectPages, countedPage, parseXml, requestGateway, type RequestMode } from './transport'
 import { item, type SourceAdapter, type SourceItem } from './types'
 
 // The portal closes on this day, so the list stops using it from then on.
@@ -64,11 +64,7 @@ export const kcisa: SourceAdapter = {
         PageNo: String(page), numOfrows: String(PAGE_SIZE), serviceTp: 'B', sortStdr: '1',
       }, 'collect')
       if (!/^\d+$/.test(count)) throw new Error('Invalid KCISA totalCount')
-      return {
-        rows: records.map(festival),
-        hasMore: Number(count) > page * PAGE_SIZE,
-        lastPage: Math.ceil(Number(count) / PAGE_SIZE),
-      }
+      return countedPage(records.map(festival), Number(count), page, PAGE_SIZE)
     }, MAX_PAGES)
     return { items: rows, truncated }
   },
