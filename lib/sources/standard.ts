@@ -22,7 +22,8 @@ async function request(source: string, dataset: string, page: number) {
   }, 'collect')) as Envelope & { response?: Envelope }
   // Responses have been seen with and without the outer wrapper.
   const { header, body } = json.response ?? json
-  if (header?.resultCode === '03') return { rows: [], hasMore: false }
+  // Later pages are requested only when the total implies them, so "no data" is a failure there.
+  if (header?.resultCode === '03' && page === 1) return { rows: [], hasMore: false }
   if (header?.resultCode !== '00') throw new Error(`${source} result ${text(header?.resultCode) || 'missing'}`)
   const found = Array.isArray(body?.items) ? body.items : body?.items ? body.items.item : undefined
   const rows = found === undefined ? [] : [found].flat()
