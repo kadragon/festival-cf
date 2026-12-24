@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createFestivalFeed } from './festivalFeed'
 import { mergeEvents } from './merge'
+import type { SourceStatus } from './snapshot'
 import { item, type FestivalItem } from './sources/types'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -8,8 +9,8 @@ const fetchMock = vi.fn<typeof fetch>()
 const fest = (contentid: string, fields: Partial<FestivalItem> = {}) =>
   item({ contentid, title: contentid, sources: ['tour'], ...fields })
 
-const answer = (items: FestivalItem[], version = 'v1', hasMore = true) =>
-  fetchMock.mockResolvedValueOnce(Response.json({ items, version, hasMore }))
+const answer = (items: FestivalItem[], version = 'v1', hasMore = true, sources: SourceStatus[] = []) =>
+  fetchMock.mockResolvedValueOnce(Response.json({ items, sources, version, hasMore }))
 
 const feedOf = (items: FestivalItem[], area = '') => createFestivalFeed({ area, items, version: 'v1' })
 
@@ -26,8 +27,8 @@ it('reads on from the second page of the chosen region', async () => {
   const feed = feedOf([fest('tour-1')], '부산')
   answer([fest('tour-2')])
   answer([fest('tour-3')], 'v1', false)
-  expect(await feed.next()).toEqual({ items: [fest('tour-2')], hasMore: true, paused: false })
-  expect(await feed.next()).toEqual({ items: [fest('tour-3')], hasMore: false, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-2')], sources: [], hasMore: true, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-3')], sources: [], hasMore: false, paused: false })
   const area = encodeURIComponent('부산')
   expect(requested()).toEqual([`/api/festivals?page=2&area=${area}`, `/api/festivals?page=3&area=${area}`])
 })
@@ -48,9 +49,9 @@ it('reads the earlier pages again when the list changes, without repeating event
   answer([fest('tour-4')], 'v2', false)
   answer([fest('tour-1'), fest('tour-2')], 'v2')
   answer([fest('tour-3'), fest('tour-4')], 'v2', false)
-  expect(await feed.next()).toEqual({ items: [fest('tour-4')], hasMore: true, paused: false })
-  expect(await feed.next()).toEqual({ items: [fest('tour-2')], hasMore: true, paused: false })
-  expect(await feed.next()).toEqual({ items: [fest('tour-3')], hasMore: false, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-4')], sources: [], hasMore: true, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-2')], sources: [], hasMore: true, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-3')], sources: [], hasMore: false, paused: false })
   expect(requested()).toEqual([2, 1, 2].map(page => `/api/festivals?page=${page}`))
 })
 
@@ -82,4 +83,11 @@ it('recognizes a shown event over three successive lists', async () => {
   answer([fest('tour-1')], 'v3')
   expect((await feed.next()).items).toEqual([])
   expect((await feed.next()).items).toEqual([])
+})
+
+it('names a source that arrives with a later page', async () => {
+  const kopis: SourceStatus = { id: 'kopis', state: 'ok', collectedAt: '2026-12-24T03:00:00.000Z', truncated: false }
+  const feed = feedOf([fest('tour-1')])
+  answer([fest('kopis-PF1', { sources: ['kopis'] })], 'v2', true, [kopis])
+  expect((await feed.next()).sources).toEqual([kopis])
 })

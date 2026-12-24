@@ -200,6 +200,14 @@ describe('standard datasets', () => {
     expect(await fstvl.collect()).toEqual({ items: [], truncated: false })
   })
 
+  it('rejects a no-data answer on a later page that the total implies', async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ ...festivalRow, fstvlNm: `행사 ${i}` }))
+    fetchMock.mockImplementation(async url => new URL(String(url)).searchParams.get('pageNo') === '1'
+      ? standardJson(rows, 2500)
+      : Response.json({ header: { resultCode: '03' }, body: null }))
+    await expect((await load()).fstvl.collect()).rejects.toThrow('festival standard data result 03')
+  })
+
   it.each([
     ['the daily limit', { header: { resultCode: '22' }, body: null }], ['a gateway envelope', JSON.parse(UNREGISTERED)],
     ['a short page', { header: { resultCode: '00' }, body: { items: { item: [festivalRow] }, totalCount: 7 } }],
