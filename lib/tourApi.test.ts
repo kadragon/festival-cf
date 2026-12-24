@@ -81,6 +81,17 @@ describe('fetchFestivals', () => {
     expect(states(sources)).toEqual({ tour: 'error', fstvl: 'error', kcisa: 'ok', kopis: 'disabled', event: 'error' })
   })
 
+  it('keeps the last good KCISA events as stale when a refresh gets a short page', async () => {
+    storeSnapshot('kcisa', [item({
+      contentid: '7', title: '저장된 행사', sources: ['kcisa'], eventstartdate: '20261224', eventenddate: '20261231',
+    })])
+    vi.setSystemTime(new Date('2026-12-24T14:00:00+09:00'))
+    routes.cultureinfo = () => kcisaXml(kcisaRow, 50)
+    const { items, sources } = await (await api()).fetchFestivals('')
+    expect(items.filter(it => it.sources[0] === 'kcisa').map(it => it.contentid)).toEqual(['7'])
+    expect(states(sources)).toMatchObject({ kcisa: 'stale' })
+  })
+
   it('fails when no source has data', async () => {
     for (const key of Object.keys(routes)) routes[key] = down
     await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')

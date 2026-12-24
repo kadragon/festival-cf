@@ -12,6 +12,10 @@ function xml(items: string, count = 1) {
     `<body><totalCount>${count}</totalCount><items>${items}</items></body></response>`)
 }
 
+/** `size` valid rows with the consecutive IDs from `first`. */
+const itemsFrom = (first: number, size: number) =>
+  Array.from({ length: size }, (_, i) => item.replace('384565', String(first + i))).join('')
+
 async function setup(proxy = false) {
   vi.stubEnv('OPEN_DATA_API_PROXY_URL', proxy ? 'https://proxy.example/' : '')
   vi.stubEnv('OPEN_DATA_X_API_KEY', proxy ? 'test' : '')
@@ -31,7 +35,7 @@ afterEach(() => {
 it('reads every page through the proxy with the proxy header only', async () => {
   const kcisa = await setup(true)
   fetchMock.mockImplementation(async url =>
-    xml(String(url).includes('PageNo=2') ? item.replace('384565', '42') : item, 51))
+    xml(String(url).includes('PageNo=2') ? itemsFrom(51, 1) : itemsFrom(1, 50), 51))
   const { items, truncated } = await kcisa.collect()
   const [url, init] = fetchMock.mock.calls[1]
   expect(String(url)).toBe(
@@ -39,7 +43,7 @@ it('reads every page through the proxy with the proxy header only', async () => 
   )
   expect(init?.headers).toEqual({ 'x-api-key': 'test' })
   expect(init?.signal).toBeInstanceOf(AbortSignal)
-  expect(items.map(row => row.contentid)).toEqual(['384565', '42'])
+  expect(items.map(row => row.contentid)).toEqual(Array.from({ length: 51 }, (_, i) => String(i + 1)))
   expect(items[0]).toMatchObject({ areacode: '서울', sources: ['kcisa'] })
   expect(truncated).toBe(false)
 })
@@ -48,10 +52,11 @@ it('keeps a regional event that sits far down the national list', async () => {
   const kcisa = await setup()
   fetchMock.mockImplementation(async url => {
     const page = Number(new URL(String(url)).searchParams.get('PageNo'))
-    return xml(item.replace('384565', String(page)).replace('<area>서울', page === 7 ? '<area>제주' : '<area>서울'), 350)
+    const rows = itemsFrom((page - 1) * 50 + 1, 50)
+    return xml(page === 7 ? rows.replace('<area>서울', '<area>제주') : rows, 350)
   })
   const { items, truncated } = await kcisa.collect()
-  expect(items.filter(row => row.areacode === '제주').map(row => row.contentid)).toEqual(['7'])
+  expect(items.filter(row => row.areacode === '제주').map(row => row.contentid)).toEqual(['301'])
   expect(truncated).toBe(false)
 })
 
@@ -130,6 +135,16 @@ it('keeps valid rows on a mixed page', async () => {
   fetchMock.mockResolvedValue(xml(item + emptyTitle + repeated + item.replace('384565', '42'), 4))
   const page = await kcisa.collect()
   expect(page.items.map(row => row.contentid)).toEqual(['384565', '42'])
+})
+
+it.each([
+  ['an empty page', [''], 50],
+  ['a page with one row', [item], 50],
+  ['a short second page', [itemsFrom(1, 50), item], 60],
+])('rejects %s that holds fewer rows than the total implies', async (_, pages, total) => {
+  const kcisa = await setup()
+  for (const rows of pages) fetchMock.mockResolvedValueOnce(xml(rows, total))
+  await expect(kcisa.collect()).rejects.toThrow('KCISA returned a short page')
 })
 
 it('rejects a wholly malformed page and malformed details', async () => {
