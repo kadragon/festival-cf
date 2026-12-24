@@ -138,6 +138,46 @@ describe('first-page festival sections', () => {
   })
 })
 
+describe('weekend-start tier (week of Nov 23-29, 2026)', () => {
+  const items = [
+    fest('tue', '20261124', '20261125'),
+    fest('fri', '20261127', SUN),
+    fest('sat', SAT, SAT),
+    fest('sun', SUN, SUN),
+    fest('next-mon', '20261130', '20261201'),
+  ]
+
+  function tiersAt(now: string) {
+    vi.useFakeTimers({ now: new Date(now) })
+    const { ongoing, thisWeekend, upcoming } = createFestivalClassifier()(items)
+    return { ongoing: ids(ongoing), thisWeekend: ids(thisWeekend), upcoming: ids(upcoming) }
+  }
+
+  it('on Monday lists weekday starts as upcoming, not as weekend starts', () => {
+    expect(tiersAt('2026-11-23T00:00:00+09:00')).toEqual({
+      ongoing: [], thisWeekend: ['sat', 'sun'], upcoming: ['tue', 'fri', 'next-mon'],
+    })
+  })
+
+  it('on Friday 23:59 KST still lists Saturday as a weekend start', () => {
+    expect(tiersAt('2026-11-27T23:59:59+09:00')).toEqual({
+      ongoing: ['fri'], thisWeekend: ['sat', 'sun'], upcoming: ['next-mon'],
+    })
+  })
+
+  it('on Saturday lists only Sunday as a weekend start', () => {
+    expect(tiersAt('2026-11-28T00:00:00+09:00')).toEqual({
+      ongoing: ['fri', 'sat'], thisWeekend: ['sun'], upcoming: ['next-mon'],
+    })
+  })
+
+  it('on Sunday has no weekend starts left', () => {
+    expect(tiersAt('2026-11-29T23:59:59+09:00')).toEqual({
+      ongoing: ['fri', 'sun'], thisWeekend: [], upcoming: ['next-mon'],
+    })
+  })
+})
+
 describe('year-end boundary (Thu Dec 31, 2026)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00+09:00') })
@@ -145,16 +185,17 @@ describe('year-end boundary (Thu Dec 31, 2026)', () => {
 
   const countdown = fest('countdown', '20261231', '20270101')
   const sunrise = fest('sunrise', '20270101', '20270101')
+  const saturday = fest('saturday', '20270102', '20270102')
   const newYear = fest('new-year', '20270103', '20270110')
   const later = fest('later', '20270104', '20270110')
 
   it('classifies events and the weekend across the year change', () => {
-    const sections = createFestivalClassifier()([countdown, sunrise, newYear, later])
+    const sections = createFestivalClassifier()([countdown, sunrise, saturday, newYear, later])
     expect(ids(sections.ongoing)).toEqual(['countdown'])
-    expect(ids(sections.thisWeekend)).toEqual(['sunrise', 'new-year'])
-    expect(ids(sections.upcoming)).toEqual(['later'])
+    expect(ids(sections.thisWeekend)).toEqual(['saturday', 'new-year'])
+    expect(ids(sections.upcoming)).toEqual(['sunrise', 'later'])
     expect(sections.weekend).toEqual({ saturday: '20270102', sunday: '20270103' })
-    expect(ids(sections.weekendVisitItems)).toEqual(['new-year'])
+    expect(ids(sections.weekendVisitItems)).toEqual(['saturday', 'new-year'])
   })
 })
 

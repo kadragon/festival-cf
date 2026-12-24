@@ -26,12 +26,6 @@ export function daysFromNowStr(days: number): string {
   return toYmd(addDays(kstWallClockAsUtc(), days))
 }
 
-/** This week's Sunday (KST); today when today is Sunday. */
-export function endOfWeekStr(): string {
-  const d = kstWallClockAsUtc()
-  return toYmd(addDays(d, (7 - d.getUTCDay()) % 7))
-}
-
 /** Saturday and Sunday of the current Mon-Sun week in KST, as YYYYMMDD. */
 export function weekendRange(): { saturday: string; sunday: string } {
   const d = kstWallClockAsUtc()

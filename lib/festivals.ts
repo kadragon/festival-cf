@@ -1,4 +1,4 @@
-import { endOfWeekStr, todayStr, weekendRange } from './date'
+import { todayStr, weekendRange } from './date'
 import type { FestivalItem } from './sources/types'
 
 /** Cards sent with the page for the weekend filter. */
@@ -79,14 +79,20 @@ function filterWeekendVisit(
   return result
 }
 
-function splitFestivalTiers(items: FestivalItem[], today: string, weekend: string): FestivalTiers {
+function splitFestivalTiers(
+  items: FestivalItem[],
+  today: string,
+  weekend: { saturday: string; sunday: string }
+): FestivalTiers {
   const eligible = filterEligibleFestivals(items, today)
   const ongoing = eligible.filter(it => it.eventstartdate <= today)
   const future = eligible.filter(it => it.eventstartdate > today)
+  const startsOnWeekend = (it: FestivalItem) =>
+    it.eventstartdate >= weekend.saturday && it.eventstartdate <= weekend.sunday
   return {
     ongoing,
-    thisWeekend: future.filter(it => it.eventstartdate <= weekend),
-    upcoming: future.filter(it => it.eventstartdate > weekend),
+    thisWeekend: future.filter(startsOnWeekend),
+    upcoming: future.filter(it => !startsOnWeekend(it)),
   }
 }
 
@@ -94,11 +100,11 @@ function splitFestivalTiers(items: FestivalItem[], today: string, weekend: strin
 // when the list arrives, which can differ across Sunday midnight in KST.
 export function createFestivalClassifier() {
   const today = todayStr()
-  const weekEnd = endOfWeekStr()
+  const tierWeekend = weekendRange()
 
   // `items` is the first page. The visit list draws on `all` of the region's events.
   return (items: FestivalItem[], all: FestivalItem[] = items) => {
-    const tiers = splitFestivalTiers(items, today, weekEnd)
+    const tiers = splitFestivalTiers(items, today, tierWeekend)
     const weekend = weekendRange()
     const from = weekend.saturday > today ? weekend.saturday : today
     const visits = filterWeekendVisit(all, from, weekend.sunday)
