@@ -27,6 +27,7 @@ lib/
   snapshot.ts          # Last good collection per source (KV + memory)
   merge.ts             # Duplicate rules
   festivals.ts         # Date tiers, order, weekend visits
+  festivalFeed.ts      # Browser side: further pages, list changes, repeated events
   areaCodes.ts         # Area code → label mapping
   date.ts              # Date formatting helpers
   cn.ts                # clsx + tailwind-merge utility

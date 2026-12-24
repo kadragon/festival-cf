@@ -1,7 +1,8 @@
 import { regionFromAddress } from '../areaCodes'
 import { decodeEntities, imageUrl, webUrl } from './fields'
+import { eventId } from './ids'
 import { collectPages, parseXml, requestGateway, type RequestMode } from './transport'
-import { item, toDetail, type SourceAdapter, type SourceItem } from './types'
+import { item, type SourceAdapter, type SourceItem } from './types'
 
 // The portal closes on this day, so the list stops using it from then on.
 export const KCISA_END = '20270212'
@@ -40,7 +41,7 @@ async function request(operation: Operation, params: Record<string, string>, mod
 
 function festival(row: RecordFields): SourceItem {
   return item({
-    contentid: row.seq,
+    contentid: eventId('kcisa', row.seq),
     sources: ['kcisa'],
     title: row.title,
     eventstartdate: row.startDate ?? '',
@@ -75,11 +76,11 @@ export const kcisa: SourceAdapter = {
     const { records } = await request('detail2', { seq }, 'detail')
     const row = records[0]
     if (!row) return null
-    return toDetail({
+    return {
       ...festival(row),
       overview: row.contents1 ?? '',
       homepage: webUrl(row.url) || webUrl(row.placeUrl),
       price: row.price ?? '',
-    })
+    }
   },
 }

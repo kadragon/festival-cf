@@ -62,7 +62,7 @@ export interface SourceAdapter {
   /** Collect every current and upcoming event. Throws on any upstream failure. */
   collect(): Promise<CollectResult>
   /** Live detail by the source's own ID. Omitted when list rows are complete. */
-  detail?(nativeId: string): Promise<FestivalDetail | null>
+  detail?(nativeId: string): Promise<SourceItem | null>
 }
 
 export function item(fields: Partial<SourceItem> & Pick<SourceItem, 'contentid' | 'title' | 'sources'>): SourceItem {
@@ -70,12 +70,6 @@ export function item(fields: Partial<SourceItem> & Pick<SourceItem, 'contentid' 
     addr1: '', addr2: '', areacode: '', eventstartdate: '', eventenddate: '', firstimage: '',
     mapx: '', mapy: '', sigungucode: '', tel: '',
     kind: SOURCES[fields.sources[0]].kind, imageWhole: false, ...fields,
-  }
-}
-
-export function toDetail(source: SourceItem): FestivalDetail {
-  return {
-    overview: '', homepage: '', price: '', playtime: '', age: '', organizer: '', booking: [], ...source,
   }
 }
 

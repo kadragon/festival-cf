@@ -138,6 +138,17 @@ describe('fetchFestivalDetail', () => {
     }
   })
 
+  it('answers every detail field, live and stored', async () => {
+    const { fetchFestivals, fetchFestivalDetail } = await api()
+    const { items } = await fetchFestivals('')
+    const empty = { overview: '', homepage: '', price: '', playtime: '', age: '', organizer: '' }
+    const texts = Object.fromEntries(Object.keys(empty).map(key => [key, expect.any(String)]))
+    const complete = { detail: { ...texts, booking: expect.any(Array) } }
+    for (const { contentid } of items) expect(await fetchFestivalDetail(contentid)).toMatchObject(complete)
+    for (const key of Object.keys(routes)) routes[key] = down
+    expect(await fetchFestivalDetail('kopis-PF285965')).toMatchObject({ detail: { ...empty, booking: [] } })
+  })
+
   it('sends a bare number to KCISA only', async () => {
     const { fetchFestivalDetail } = await api()
     expect(await fetchFestivalDetail('384565')).toMatchObject({ state: 'found', detail: { sources: ['kcisa'] } })

@@ -1,8 +1,9 @@
 import { regionFromLegalDong } from '../areaCodes'
 import { daysFromNowStr, todayStr } from '../date'
 import { decodeEntities, imageUrl, linkFrom, text, type Fields } from './fields'
+import { eventId } from './ids'
 import { collectPages, parseJson, requestDirect, type RequestMode } from './transport'
-import { districtOf, item, toDetail, type SourceAdapter, type SourceItem } from './types'
+import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 
 const PAGE_SIZE = 1000
 const MAX_PAGES = 15
@@ -35,7 +36,7 @@ function festival(row: Fields): SourceItem | null {
   const title = decodeEntities(text(row.title))
   if (!/^\d+$/.test(id) || !title) return null
   return item({
-    contentid: `tour-${id}`,
+    contentid: eventId('tour', id),
     sources: ['tour'],
     kind: text(row.lclsSystm2) === 'EV02' ? 'performance' : 'festival',
     title,
@@ -89,7 +90,7 @@ export const tour: SourceAdapter = {
     if (!row || !info || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
     const base = festival({ ...row, eventstartdate: info.eventstartdate, eventenddate: info.eventenddate })
     if (!base) throw new Error('Invalid TourAPI record')
-    return toDetail({
+    return {
       ...base,
       addr1: [base.addr1, base.addr2].filter(Boolean).join(' '),
       addr2: plain(info.eventplace),
@@ -101,6 +102,6 @@ export const tour: SourceAdapter = {
       age: plain(info.agelimit),
       organizer: plain(info.sponsor1),
       booking: plain(info.bookingplace) ? [{ name: plain(info.bookingplace), url: linkFrom(info.bookingplace) }] : [],
-    })
+    }
   },
 }

@@ -1,8 +1,9 @@
 import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
 import { text, webUrl, type Fields } from './fields'
+import { eventId } from './ids'
 import { collectPages, getTextWithRetry, parseXml, readEnv, type RequestMode } from './transport'
-import { item, NotConfiguredError, toDetail, type SourceAdapter, type SourceItem } from './types'
+import { item, NotConfiguredError, type SourceAdapter, type SourceItem } from './types'
 
 // The documented www host answers HTTPS with a redirect to this one.
 const BASE = 'https://kopis.or.kr/openApi/restful'
@@ -36,7 +37,7 @@ function performance(row: Fields): SourceItem | null {
   const title = text(row.prfnm)
   if (!/^PF\d+$/.test(id) || !title) return null
   return item({
-    contentid: `kopis-${id}`,
+    contentid: eventId('kopis', id),
     sources: ['kopis'],
     title,
     eventstartdate: ymd(row.prfpdfrom),
@@ -88,7 +89,7 @@ export const kopis: SourceAdapter = {
     const booking = relates
       .map(it => ({ name: text(it.relatenm) || '예매처', url: webUrl(text(it.relateurl)) }))
       .filter(it => it.url)
-    return toDetail({
+    return {
       ...base,
       ...await venue(text(row.mt10id)),
       overview: text(row.sty),
@@ -97,6 +98,6 @@ export const kopis: SourceAdapter = {
       age: text(row.prfage),
       organizer: text(row.entrpsnmH) || text(row.entrpsnmS) || text(row.entrpsnm),
       booking,
-    })
+    }
   },
 }

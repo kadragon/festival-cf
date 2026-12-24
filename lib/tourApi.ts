@@ -4,12 +4,13 @@ import { todayStr } from './date'
 import { filterEligibleFestivals, orderFestivals } from './festivals'
 import { mergeEvents } from './merge'
 import { findStored, loadSource, type SourceStatus } from './snapshot'
+import { parseEventId } from './sources/ids'
 import { kcisa, KCISA_END } from './sources/kcisa'
 import { kopis } from './sources/kopis'
 import { event, fstvl, isYearRound } from './sources/standard'
 import { tour } from './sources/tour'
 import { 
-  SOURCE_IDS, toDetail, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
+  SOURCE_IDS, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
 } from './sources/types'
 
 export type { SourceStatus } from './snapshot'
@@ -76,15 +77,15 @@ export type FestivalLookup =
   /** A KCISA link opened after the culture portal closed. */
   | { state: 'retired' }
 
-/** The prefix names the source. Bare digits are KCISA links from before the other sources. */
-function parseId(contentid: string): { source: SourceId; nativeId: string } | null {
-  if (/^\d+$/.test(contentid)) return { source: 'kcisa', nativeId: contentid }
-  const [, source, nativeId] = contentid.match(/^(tour|fstvl|kopis|event)-(\w+)$/) ?? []
-  return source ? { source: source as SourceId, nativeId } : null
+/** Fill the detail fields that the source left out. */
+function toDetail(source: SourceItem): FestivalDetail {
+  return {
+    overview: '', homepage: '', price: '', playtime: '', age: '', organizer: '', booking: [], ...source,
+  }
 }
 
 export async function fetchFestivalDetail(contentid: string): Promise<FestivalLookup> {
-  const id = parseId(contentid)
+  const id = parseEventId(contentid)
   if (!id) return { state: 'missing' }
   if (id.source === 'kcisa' && kcisaClosed()) return { state: 'retired' }
 
@@ -100,7 +101,7 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
   }
   try {
     const detail = await adapter.detail(id.nativeId)
-    return detail ? { state: 'found', detail, storedAt: null } : { state: 'missing' }
+    return detail ? { state: 'found', detail: toDetail(detail), storedAt: null } : { state: 'missing' }
   } catch (err) {
     const stored = await findStored(id.source, contentid)
     if (!stored) throw err

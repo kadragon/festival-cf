@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
 import { linkFrom, text, type Fields } from './fields'
+import { eventId } from './ids'
 import { collectPages, parseJson, requestDirect } from './transport'
 import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 
@@ -39,12 +40,12 @@ const ymd = (value: unknown) => text(value).replace(/-/g, '')
 // Institutions separate list entries with a plus sign.
 const list = (value: unknown) => text(value).split('+').map(part => part.trim()).filter(Boolean).join(', ')
 
-/** The datasets have no ID, so build one from the fields that identify a row. */
-function rowId(prefix: string, parts: string[]): string {
-  return `${prefix}-${createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)}`
-}
-
 type Source = 'fstvl' | 'event'
+
+/** The datasets have no ID, so build one from the fields that identify a row. */
+function rowId(source: Source, parts: string[]): string {
+  return eventId(source, createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16))
+}
 
 function common(source: Source, row: Fields, title: string, start: string, end: string): SourceItem {
   const address = text(row.rdnmadr) || text(row.lnmadr)

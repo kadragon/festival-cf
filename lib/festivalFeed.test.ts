@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createFestivalFeed } from './festivalFeed'
+import { mergeEvents } from './merge'
+import { item, type FestivalItem } from './sources/types'
+
+const fetchMock = vi.fn<typeof fetch>()
+
+const fest = (contentid: string, fields: Partial<FestivalItem> = {}) =>
+  item({ contentid, title: contentid, sources: ['tour'], ...fields })
+
+const answer = (items: FestivalItem[], version = 'v1', hasMore = true) =>
+  fetchMock.mockResolvedValueOnce(Response.json({ items, version, hasMore }))
+
+const feedOf = (items: FestivalItem[], area = '') => createFestivalFeed({ area, items, version: 'v1' })
+
+const requested = () => fetchMock.mock.calls.map(([url]) => String(url))
+
+beforeEach(() => { vi.stubGlobal('fetch', fetchMock) })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
+})
+
+it('reads on from the second page of the chosen region', async () => {
+  const feed = feedOf([fest('tour-1')], '부산')
+  answer([fest('tour-2')])
+  answer([fest('tour-3')], 'v1', false)
+  expect(await feed.next()).toEqual({ items: [fest('tour-2')], hasMore: true, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-3')], hasMore: false, paused: false })
+  const area = encodeURIComponent('부산')
+  expect(requested()).toEqual([`/api/festivals?page=2&area=${area}`, `/api/festivals?page=3&area=${area}`])
+})
+
+it('asks for the same page again after a failure', async () => {
+  const feed = feedOf([])
+  fetchMock.mockRejectedValueOnce(new TypeError('offline'))
+  fetchMock.mockResolvedValueOnce(new Response('', { status: 502 }))
+  answer([fest('tour-2')])
+  await expect(feed.next()).rejects.toThrow('offline')
+  await expect(feed.next()).rejects.toThrow('HTTP 502')
+  expect((await feed.next()).items).toEqual([fest('tour-2')])
+  expect(requested()).toEqual(Array(3).fill('/api/festivals?page=2'))
+})
+
+it('reads the earlier pages again when the list changes, without repeating events', async () => {
+  const feed = feedOf([fest('tour-1')])
+  answer([fest('tour-4')], 'v2', false)
+  answer([fest('tour-1'), fest('tour-2')], 'v2')
+  answer([fest('tour-3'), fest('tour-4')], 'v2', false)
+  expect(await feed.next()).toEqual({ items: [fest('tour-4')], hasMore: true, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-2')], hasMore: true, paused: false })
+  expect(await feed.next()).toEqual({ items: [fest('tour-3')], hasMore: false, paused: false })
+  expect(requested()).toEqual([2, 1, 2].map(page => `/api/festivals?page=${page}`))
+})
+
+it('pauses at every fourth restart and can go on', async () => {
+  const feed = feedOf([])
+  const paused: boolean[] = []
+  for (let i = 0; i < 8; i++) {
+    answer([], `new-${i}`)
+    paused.push((await feed.next()).paused)
+  }
+  expect(paused).toEqual([false, false, false, true, false, false, false, true])
+})
+
+it('recognizes a shown event that returns under the ID of another source', async () => {
+  const same = { title: '등불축제', areacode: '6', sigungucode: '해운대구', eventstartdate: '20261224', eventenddate: '20261231' }
+  const local = fest('fstvl-a', { ...same, sources: ['fstvl'] })
+  const merged = mergeEvents([local, fest('tour-1', same)])
+  const other = fest('tour-2')
+  expect(merged.map(it => it.contentid)).toEqual(['tour-1'])
+  answer([...merged, other])
+  expect((await feedOf([local]).next()).items).toEqual([other])
+  answer([local, other])
+  expect((await feedOf(merged).next()).items).toEqual([other])
+})
+
+it('recognizes a shown event over three successive lists', async () => {
+  const feed = feedOf([fest('fstvl-a', { sources: ['fstvl'] })])
+  answer([fest('tour-1', { mergedIds: ['fstvl-a'] })], 'v2')
+  answer([fest('tour-1')], 'v3')
+  expect((await feed.next()).items).toEqual([])
+  expect((await feed.next()).items).toEqual([])
+})
