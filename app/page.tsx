@@ -2,7 +2,6 @@ import { Suspense } from 'react'
 import { fetchFestivals, festivalPage } from '@/lib/tourApi'
 import { createFestivalClassifier } from '@/lib/festivals'
 import FestivalGrid from '@/components/FestivalGrid'
-import SourceNotice from '@/components/SourceNotice'
 import AreaFilter from '@/components/AreaFilter'
 import CardSkeleton from '@/components/CardSkeleton'
 
@@ -34,22 +33,19 @@ async function FestivalSection({ area }: { area: string }) {
   } = classify(items, result.items)
 
   return (
-    <div>
-      <SourceNotice sources={result.sources} />
-      <FestivalGrid
-        key={area}
-        ongoingItems={ongoing}
-        thisWeekendItems={thisWeekend}
-        upcomingItems={upcoming}
-        initialHasMore={hasMore}
-        initialVersion={result.version}
-        sources={result.sources}
-        area={area}
-        weekendVisitItems={weekendVisitItems}
-        weekendVisitCount={weekendVisitCount}
-        weekend={weekend}
-      />
-    </div>
+    <FestivalGrid
+      key={area}
+      ongoingItems={ongoing}
+      thisWeekendItems={thisWeekend}
+      upcomingItems={upcoming}
+      initialHasMore={hasMore}
+      initialVersion={result.version}
+      sources={result.sources}
+      area={area}
+      weekendVisitItems={weekendVisitItems}
+      weekendVisitCount={weekendVisitCount}
+      weekend={weekend}
+    />
   )
 }
 

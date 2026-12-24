@@ -1,13 +1,17 @@
-import { SOURCES, type SourceStatus } from '@/lib/tourApi'
 import { formatKstTime } from '@/lib/date'
+import { shownSources } from '@/lib/festivalFeed'
+import type { SourceStatus } from '@/lib/snapshot'
+import { SOURCES } from '@/lib/sources/types'
 
 interface Props {
+  /** May name a source more than once, in the order the statuses arrived. */
   sources: SourceStatus[]
 }
 
 export default function SourceNotice({ sources }: Props) {
-  const stale = sources.filter(it => it.state === 'stale')
-  const missing = sources.filter(it => it.state === 'error' || it.state === 'pending')
+  const shown = shownSources(sources)
+  const stale = shown.filter(it => it.state === 'stale')
+  const missing = shown.filter(it => it.state === 'error' || it.state === 'pending')
   if (!stale.length && !missing.length) return null
 
   return (
