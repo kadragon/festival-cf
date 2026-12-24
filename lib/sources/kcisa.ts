@@ -18,7 +18,7 @@ function parseResponse(xml: string, operation: Operation) {
   const { response } = parseXml('KCISA', xml)
   if (response?.header?.resultCode !== '00') throw new Error('KCISA request failed')
   const items = response.body?.items
-  if (items === '') return { records: [], count: response.body.totalCount }
+  if (items === '') return { records: [], rowCount: 0, count: response.body.totalCount }
   if (!Array.isArray(items?.item)) throw new Error('Missing KCISA items')
   const records: RecordFields[] = []
   for (const row of items.item) {
@@ -32,7 +32,7 @@ function parseResponse(xml: string, operation: Operation) {
     records.push(row)
   }
   if (!records.length) throw new Error('Invalid KCISA record')
-  return { records, count: response.body.totalCount }
+  return { records, rowCount: items.item.length, count: response.body.totalCount }
 }
 
 async function request(operation: Operation, params: Record<string, string>, mode: RequestMode) {
@@ -60,11 +60,16 @@ function festival(row: RecordFields): SourceItem {
 export const kcisa: SourceAdapter = {
   async collect() {
     const { rows, truncated } = await collectPages(async page => {
-      const { records, count } = await request('area2', {
+      const { records, rowCount, count } = await request('area2', {
         PageNo: String(page), numOfrows: String(PAGE_SIZE), serviceTp: 'B', sortStdr: '1',
       }, 'collect')
       if (!/^\d+$/.test(count)) throw new Error('Invalid KCISA totalCount')
-      return countedPage(records.map(festival), Number(count), page, PAGE_SIZE)
+      const total = Number(count)
+      // Count the dropped malformed rows too. Only rows that KCISA left out make a page short.
+      if (rowCount < Math.min(PAGE_SIZE, total - (page - 1) * PAGE_SIZE)) {
+        throw new Error('KCISA returned a short page')
+      }
+      return countedPage(records.map(festival), total, page, PAGE_SIZE)
     }, MAX_PAGES)
     return { items: rows, truncated }
   },
