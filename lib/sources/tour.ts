@@ -1,6 +1,7 @@
 import { regionFromLegalDong } from '../areaCodes'
 import { daysFromNowStr, todayStr } from '../date'
 import { decodeEntities, imageUrl, linkFrom, text, type Fields } from './fields'
+import { eventId } from './ids'
 import { collectPages, parseJson, requestDirect, type RequestMode } from './transport'
 import { districtOf, item, toDetail, type SourceAdapter, type SourceItem } from './types'
 
@@ -35,7 +36,7 @@ function festival(row: Fields): SourceItem | null {
   const title = decodeEntities(text(row.title))
   if (!/^\d+$/.test(id) || !title) return null
   return item({
-    contentid: `tour-${id}`,
+    contentid: eventId('tour', id),
     sources: ['tour'],
     kind: text(row.lclsSystm2) === 'EV02' ? 'performance' : 'festival',
     title,

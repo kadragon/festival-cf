@@ -4,6 +4,7 @@ import { todayStr } from './date'
 import { filterEligibleFestivals, orderFestivals } from './festivals'
 import { mergeEvents } from './merge'
 import { findStored, loadSource, type SourceStatus } from './snapshot'
+import { parseEventId } from './sources/ids'
 import { kcisa, KCISA_END } from './sources/kcisa'
 import { kopis } from './sources/kopis'
 import { event, fstvl, isYearRound } from './sources/standard'
@@ -76,15 +77,8 @@ export type FestivalLookup =
   /** A KCISA link opened after the culture portal closed. */
   | { state: 'retired' }
 
-/** The prefix names the source. Bare digits are KCISA links from before the other sources. */
-function parseId(contentid: string): { source: SourceId; nativeId: string } | null {
-  if (/^\d+$/.test(contentid)) return { source: 'kcisa', nativeId: contentid }
-  const [, source, nativeId] = contentid.match(/^(tour|fstvl|kopis|event)-(\w+)$/) ?? []
-  return source ? { source: source as SourceId, nativeId } : null
-}
-
 export async function fetchFestivalDetail(contentid: string): Promise<FestivalLookup> {
-  const id = parseId(contentid)
+  const id = parseEventId(contentid)
   if (!id) return { state: 'missing' }
   if (id.source === 'kcisa' && kcisaClosed()) return { state: 'retired' }
 

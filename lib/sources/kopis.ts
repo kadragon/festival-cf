@@ -1,6 +1,7 @@
 import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
 import { text, webUrl, type Fields } from './fields'
+import { eventId } from './ids'
 import { collectPages, getTextWithRetry, parseXml, readEnv, type RequestMode } from './transport'
 import { item, NotConfiguredError, toDetail, type SourceAdapter, type SourceItem } from './types'
 
@@ -36,7 +37,7 @@ function performance(row: Fields): SourceItem | null {
   const title = text(row.prfnm)
   if (!/^PF\d+$/.test(id) || !title) return null
   return item({
-    contentid: `kopis-${id}`,
+    contentid: eventId('kopis', id),
     sources: ['kopis'],
     title,
     eventstartdate: ymd(row.prfpdfrom),

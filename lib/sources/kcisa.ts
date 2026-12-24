@@ -1,5 +1,6 @@
 import { regionFromAddress } from '../areaCodes'
 import { decodeEntities, imageUrl, webUrl } from './fields'
+import { eventId } from './ids'
 import { collectPages, parseXml, requestGateway, type RequestMode } from './transport'
 import { item, toDetail, type SourceAdapter, type SourceItem } from './types'
 
@@ -40,7 +41,7 @@ async function request(operation: Operation, params: Record<string, string>, mod
 
 function festival(row: RecordFields): SourceItem {
   return item({
-    contentid: row.seq,
+    contentid: eventId('kcisa', row.seq),
     sources: ['kcisa'],
     title: row.title,
     eventstartdate: row.startDate ?? '',
