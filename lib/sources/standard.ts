@@ -100,10 +100,10 @@ function standard(
         const it = normalize(row)
         if (!it.title || !/^\d{8}$/.test(it.eventenddate)) continue
         valid++
-        if (it.eventenddate >= oldest) byId.set(it.contentid, it)
+        byId.set(it.contentid, it)
       }
       if (rows.length && !valid) throw new Error(`Invalid ${source} records`)
-      return { items: [...byId.values()], truncated }
+      return { items: [...byId.values()].filter(it => it.eventenddate >= oldest), truncated }
     },
   }
 }

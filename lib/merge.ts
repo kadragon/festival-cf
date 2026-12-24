@@ -37,10 +37,16 @@ function samePlace(a: FestivalItem, b: FestivalItem): boolean {
 // Standard data has no IDs of its own, and institutions submit one event twice.
 const WITHOUT_IDS: SourceId[] = ['fstvl', 'event']
 
-function mayMerge(a: FestivalItem, b: FestivalItem): boolean {
+interface Group {
+  event: FestivalItem
+  /** Every merged title, because the kept one may lack the edition. */
+  titles: string[]
+}
+
+function mayMerge({ event: a, titles }: Group, b: FestivalItem): boolean {
   const source = b.sources[0]
   if (a.sources.includes(source) && !WITHOUT_IDS.includes(source)) return false
-  return !editionsConflict(a.title, b.title) && samePlace(a, b)
+  return !titles.some(title => editionsConflict(title, b.title)) && samePlace(a, b)
 }
 
 const FILLABLE = ['addr1', 'addr2', 'sigungucode', 'tel'] as const
@@ -60,7 +66,7 @@ function absorb(into: FestivalItem, from: FestivalItem): FestivalItem {
  */
 export function mergeEvents(items: FestivalItem[]): FestivalItem[] {
   const rank = (it: FestivalItem) => SOURCE_IDS.indexOf(it.sources[0])
-  const groups = new Map<string, FestivalItem[]>()
+  const groups = new Map<string, Group[]>()
   const seen = new Set<string>()
   for (const it of [...items].sort((a, b) => rank(a) - rank(b))) {
     if (seen.has(it.contentid)) continue
@@ -71,9 +77,9 @@ export function mergeEvents(items: FestivalItem[]): FestivalItem[] {
       : it.contentid
     const group = groups.get(key) ?? []
     const at = group.findIndex(other => mayMerge(other, it))
-    if (at < 0) group.push(it)
-    else group[at] = absorb(group[at], it)
+    if (at < 0) group.push({ event: it, titles: [it.title] })
+    else group[at] = { event: absorb(group[at].event, it), titles: [...group[at].titles, it.title] }
     groups.set(key, group)
   }
-  return [...groups.values()].flat()
+  return [...groups.values()].flat().map(group => group.event)
 }

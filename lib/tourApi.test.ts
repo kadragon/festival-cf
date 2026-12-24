@@ -82,6 +82,19 @@ describe('fetchFestivals', () => {
     await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
   })
 
+  it('does not present missing settings as a list without events', async () => {
+    await expect((await api({})).fetchFestivals('')).rejects.toThrow('No event source')
+  })
+
+  it('changes the list version only when the events change', async () => {
+    const { fetchFestivals } = await api()
+    const { version } = await fetchFestivals('')
+    expect((await fetchFestivals('')).version).toBe(version)
+    routes.cltur_fstvl = down
+    store.clear()
+    expect((await (await api()).fetchFestivals('')).version).not.toBe(version)
+  })
+
   it('filters by region and ignores an unknown one', async () => {
     const { fetchFestivals } = await api()
     expect((await fetchFestivals('부산')).items.map(it => it.contentid)).toEqual(['tour-2612918'])

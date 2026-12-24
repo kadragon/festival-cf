@@ -38,7 +38,7 @@ Constraints that shaped the adapters:
 
 **Merging.** Two events merge only with the same region, start and end dates and normalized title, no conflicting edition number, and a matching venue. Rows of one source merge only in the standard data, which has no IDs and holds repeated submissions. Two festivals may match on the district instead. Performances may not, because one show often plays several halls of a city. The source order is TourAPI, festival data, KCISA, KOPIS, performance data. The first supplies the ID and the others fill empty fields.
 
-**Order.** Festivals precede performances, each by start date. The first page reserves room for upcoming events so that a long list of ongoing ones cannot hide them. The weekend filter reads the whole list instead of the first page.
+**Order.** Festivals precede performances, each by start date. The first page reserves room for upcoming events so that a long list of ongoing ones cannot hide them. The weekend filter reads the whole list instead of the first page. Each page carries a list version. When it changes during scrolling, the client reads the earlier pages again and keeps only events it has not shown.
 
 **Detail.** The ID prefix selects the source. TourAPI, KOPIS and KCISA are asked live. If that fails, the stored list row is shown and marked as older data. Old numeric links go to KCISA only. After it closes they explain the shutdown and are never read as another source's ID.
 

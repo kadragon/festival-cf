@@ -44,6 +44,17 @@ it('reads every page through the proxy with the proxy header only', async () => 
   expect(truncated).toBe(false)
 })
 
+it('keeps a regional event that sits far down the national list', async () => {
+  const kcisa = await setup()
+  fetchMock.mockImplementation(async url => {
+    const page = Number(new URL(String(url)).searchParams.get('PageNo'))
+    return xml(item.replace('384565', String(page)).replace('<area>서울', page === 7 ? '<area>제주' : '<area>서울'), 350)
+  })
+  const { items, truncated } = await kcisa.collect()
+  expect(items.filter(row => row.areacode === '제주').map(row => row.contentid)).toEqual(['7'])
+  expect(truncated).toBe(false)
+})
+
 it('maps a singleton detail without coercing phone numbers or exposing unsafe URLs', async () => {
   const kcisa = await setup()
   fetchMock.mockResolvedValue(xml(item))

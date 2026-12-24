@@ -52,16 +52,25 @@ const kvKey = (id: SourceId) => `event-snapshot/v1/${id}`
 async function read(id: SourceId, kv?: KVNamespace): Promise<Snapshot | null> {
   const held = memory.get(id)
   if (held && Date.now() - held.readAt < MEMORY_TTL) return held.snapshot
+  const stored = await readStored(id, kv)
+  if (!stored) return held?.snapshot ?? null
+  memory.set(id, { snapshot: stored, readAt: Date.now() })
+  return stored
+}
+
+async function readStored(id: SourceId, kv?: KVNamespace): Promise<Snapshot | null> {
   try {
-    const stored = await kv?.get<Snapshot>(kvKey(id), 'json')
-    if (stored) {
-      memory.set(id, { snapshot: stored, readAt: Date.now() })
-      return stored
-    }
+    return await kv?.get<Snapshot>(kvKey(id), 'json') ?? null
   } catch (err) {
     console.warn(`[snapshot] ${id} read failed:`, err instanceof Error ? err.name : 'unknown')
+    return null
   }
-  return held?.snapshot ?? null
+}
+
+/** The most recent successful collection known here, which another request may have stored. */
+async function lastGood(id: SourceId, previous: Snapshot | null, kv?: KVNamespace): Promise<Snapshot | null> {
+  return [previous, memory.get(id)?.snapshot ?? null, await readStored(id, kv)]
+    .reduce((best, it) => ((it?.collectedAt ?? 0) > (best?.collectedAt ?? 0) ? it : best))
 }
 
 async function write(id: SourceId, snapshot: Snapshot, kv?: KVNamespace): Promise<void> {
@@ -77,24 +86,42 @@ async function write(id: SourceId, snapshot: Snapshot, kv?: KVNamespace): Promis
 async function refresh(
   id: SourceId, previous: Snapshot | null, collect: () => Promise<CollectResult>, kv?: KVNamespace
 ): Promise<Snapshot> {
+  const startedAt = Date.now()
   let next: Snapshot
   try {
     const { items, truncated } = await collect()
     if (truncated) console.warn(`[snapshot] ${id} stopped at the page limit`)
     next = { items, truncated, collectedAt: Date.now(), failedAt: null }
   } catch (err) {
-    if (err instanceof NotConfiguredError) throw err
+    if (err instanceof NotConfiguredError) {
+      refreshStarted.delete(id)
+      throw err
+    }
     // Adapter messages hold only the source and the status, never a URL.
     console.warn(`[snapshot] ${id} refresh failed:`, err instanceof Error ? err.message : 'unknown')
+    const good = await lastGood(id, previous, kv)
+    // Another request succeeded meanwhile, so this failure says nothing new.
+    if (good?.collectedAt && good.collectedAt >= startedAt) return good
     next = {
-      items: previous?.items ?? [],
-      truncated: previous?.truncated ?? false,
-      collectedAt: previous?.collectedAt ?? null,
+      items: good?.items ?? [],
+      truncated: good?.truncated ?? false,
+      collectedAt: good?.collectedAt ?? null,
       failedAt: Date.now(),
     }
   }
   await write(id, next, kv)
   return next
+}
+
+async function watchMemory(id: SourceId): Promise<Snapshot | null> {
+  const startedAt = refreshStarted.get(id)!
+  const until = Date.now() + WAIT_LIMIT
+  while (Date.now() < until && refreshStarted.has(id)) {
+    const held = memory.get(id)
+    if (held && held.readAt >= startedAt) return held.snapshot
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  return null
 }
 
 function describe(id: SourceId, snapshot: Snapshot | null, expired: boolean): SourceResult {
@@ -128,6 +155,14 @@ export async function loadSource(id: SourceId, { ttl, persist, collect }: LoadOp
   const usable = snapshot !== null && snapshot.collectedAt !== null
   const refreshed = Date.now() - (refreshStarted.get(id) ?? 0) < REFRESH_WINDOW
   if (age < ttl || backingOff || (usable && refreshed)) return describe(id, snapshot, expired)
+
+  if (refreshed) {
+    // The first collection is running for another request. Watch for its result
+    // instead of collecting twice.
+    const found = await watchMemory(id)
+    if (found) return describe(id, found, false)
+    if (refreshStarted.has(id)) return { id, state: 'pending', collectedAt: null, truncated: false, items: [] }
+  }
 
   refreshStarted.set(id, Date.now())
 

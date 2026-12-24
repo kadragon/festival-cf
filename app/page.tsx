@@ -42,6 +42,7 @@ async function FestivalSection({ area }: { area: string }) {
         thisWeekendItems={thisWeekend}
         upcomingItems={upcoming}
         initialHasMore={hasMore}
+        initialVersion={result.version}
         area={area}
         weekendVisitItems={weekendVisitItems}
         weekendVisitCount={weekendVisitCount}

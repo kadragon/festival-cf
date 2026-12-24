@@ -88,6 +88,35 @@ it('stops waiting for a slow source without losing the collection', async () => 
   expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
 })
 
+it('collects once for requests that arrive during the first collection', async () => {
+  let finish = (_: CollectResult) => {}
+  collect.mockReturnValue(new Promise(resolve => { finish = resolve }))
+  vi.resetModules()
+  const { loadSource } = await import('./snapshot')
+  const options = { ttl: HOUR, persist: true, collect }
+  const first = loadSource('fstvl', options)
+  await vi.advanceTimersByTimeAsync(500)
+  const second = loadSource('fstvl', options)
+  await vi.advanceTimersByTimeAsync(500)
+  finish(rows('a'))
+  await vi.advanceTimersByTimeAsync(200)
+  expect(await first).toMatchObject({ state: 'ok' })
+  expect(await second).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
+  expect(collect).toHaveBeenCalledTimes(1)
+})
+
+it('does not let a late failure overwrite a newer success from another isolate', async () => {
+  let fail = (_: Error) => {}
+  collect.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+  const slow = load()
+  await vi.advanceTimersByTimeAsync(1000)
+  collect.mockResolvedValueOnce(rows('a'))
+  await load()
+  fail(new Error('down'))
+  expect(await slow).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
+  expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
+})
+
 it('reports a source without a key as disabled and stores nothing', async () => {
   collect.mockImplementation(async () => {
     const { NotConfiguredError } = await import('./sources/types')

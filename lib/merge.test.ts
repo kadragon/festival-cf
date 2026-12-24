@@ -67,6 +67,13 @@ describe('mergeEvents', () => {
     expect(titled('정기연주회')).toHaveLength(1)
   })
 
+  it('remembers an edition that the kept title lacks', () => {
+    const merged = mergeEvents([
+      row('tour', 'tour-1', { title: '정기연주회' }), row('fstvl', 'fstvl-a', { title: '제3회 정기연주회' }),
+      row('kcisa', '12', { title: '제12회 정기연주회' })])
+    expect(ids(merged)).toEqual(['tour-1', '12'])
+  })
+
   it('never merges two IDs of one source but drops a repeated ID', () => {
     expect(ids(mergeEvents([row('tour', 'tour-1'), row('tour', 'tour-2'), row('tour', 'tour-1')])))
       .toEqual(['tour-1', 'tour-2'])

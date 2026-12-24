@@ -14,9 +14,14 @@ interface Props {
   weekendVisitCount: number
   upcomingItems: FestivalItem[]
   initialHasMore: boolean
+  /** Identifies the list that the first page was cut from. */
+  initialVersion: string
   area: string
   weekend: { saturday: string; sunday: string }
 }
+
+// Servers can briefly disagree on the list, so do not restart forever.
+const MAX_RESTARTS = 3
 
 const GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
 
@@ -27,6 +32,7 @@ export default function FestivalGrid({
   weekendVisitCount,
   upcomingItems,
   initialHasMore,
+  initialVersion,
   area,
   weekend,
 }: Props) {
@@ -36,6 +42,8 @@ export default function FestivalGrid({
   const [loadFailed, setLoadFailed] = useState(false)
   const [weekendOnly, setWeekendOnly] = useState(false)
   const pageRef = useRef(2)
+  const versionRef = useRef(initialVersion)
+  const restartsRef = useRef(0)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   const initialIds = useRef(
@@ -53,7 +61,7 @@ export default function FestivalGrid({
       if (area) params.set('area', area)
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean }
+      const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean; version?: string }
       const newItems = data.items ?? []
       if (newItems.length) {
         setExtraItems((prev) => {
@@ -63,6 +71,15 @@ export default function FestivalGrid({
           ])
           return [...prev, ...newItems.filter((it) => !seen.has(it.contentid))]
         })
+      }
+      if (data.version !== versionRef.current && restartsRef.current < MAX_RESTARTS) {
+        // A source came or went, so earlier pages may hold events not shown yet.
+        // Read them again. The ID check above drops the ones already here.
+        versionRef.current = data.version ?? ''
+        restartsRef.current++
+        pageRef.current = 1
+        setHasMore(true)
+        return
       }
       pageRef.current++
       setHasMore(data.hasMore ?? false)

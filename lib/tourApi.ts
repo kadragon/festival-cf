@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { AREA_CODES } from './areaCodes'
 import { todayStr } from './date'
 import { filterEligibleFestivals, orderFestivals } from './festivals'
@@ -35,6 +36,11 @@ const load = (id: SourceId) => {
   return loadSource(id, { ttl, persist, collect: adapter.collect })
 }
 
+/** Changes when an event moves, so the client knows that its page offsets no longer fit. */
+function listVersion(items: FestivalItem[]): string {
+  return createHash('sha256').update(items.map(it => it.contentid).join()).digest('hex').slice(0, 12)
+}
+
 // Standard data rows carry their detail, which the list does not need.
 function listFields(source: SourceItem): FestivalItem {
   const { overview: _o, homepage: _h, price: _p, playtime: _t, age: _a, organizer: _r, booking: _b, ...fields } = source
@@ -45,14 +51,13 @@ function listFields(source: SourceItem): FestivalItem {
 export async function fetchFestivals(area: string) {
   const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
   const results = await Promise.all(active.map(load))
-  if (!results.some(it => it.collectedAt) && results.some(it => it.state !== 'disabled')) {
-    throw new Error('No event source is available')
-  }
+  if (!results.some(it => it.collectedAt)) throw new Error('No event source is available')
   const region = AREA_CODES.some(({ code }) => code === area) ? area : ''
   const items = filterEligibleFestivals(mergeEvents(results.flatMap(it => it.items.map(listFields))), todayStr())
     .filter(it => !region || it.areacode === region)
   const sources: SourceStatus[] = results.map(({ items: _, ...status }) => status)
-  return { items: orderFestivals(items, todayStr(), PAGE_SIZE), sources }
+  const ordered = orderFestivals(items, todayStr(), PAGE_SIZE)
+  return { items: ordered, sources, version: listVersion(ordered) }
 }
 
 export function festivalPage<T>(items: T[], page: number) {

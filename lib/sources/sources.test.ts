@@ -162,6 +162,13 @@ describe('standard datasets', () => {
     expect(after[0]).toMatchObject({ contentid: before.contentid, tel: 'new' })
   })
 
+  it('believes the latest submission when it moves the end date into the past', async () => {
+    fetchMock.mockResolvedValue(standardJson([
+      { ...festivalRow, fstvlStartDate: '2026-10-01', fstvlEndDate: '2026-10-02', referenceDate: '2026-12-01' },
+      { ...festivalRow, fstvlStartDate: '2026-10-01', fstvlEndDate: '2027-01-03', referenceDate: '2026-09-01' }]))
+    expect((await (await load()).fstvl.collect()).items).toEqual([])
+  })
+
   it('drops events that ended more than 30 days ago and uses the institution when the address is missing', async () => {
     fetchMock.mockResolvedValue(standardJson([
       { ...festivalRow, fstvlEndDate: '2026-11-23' }, { ...festivalRow, fstvlNm: 'b', fstvlEndDate: '2026-11-24', lnmadr: null }]))

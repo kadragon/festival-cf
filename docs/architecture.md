@@ -56,12 +56,12 @@ Upper layers import lower layers, never reverse.
 Entry point: `lib/tourApi.ts`. Pattern:
 
 ```
-fetchFestivals(area)          → { items: FestivalItem[], sources: SourceStatus[] }
+fetchFestivals(area)          → { items: FestivalItem[], sources: SourceStatus[], version }
 festivalPage(items, page)     → { items, hasMore }   (50 per page)
 fetchFestivalDetail(id)       → found (detail, storedAt) | missing | retired
 ```
 
-`GET /api/festivals` returns one page plus `sources`. `GET /api/festivals/<id>` returns `{ common, storedAt }`, 404 for a missing event and 410 for a KCISA link after the portal closes.
+`GET /api/festivals` returns one page plus `sources` and the list `version`. `GET /api/festivals/<id>` returns `{ common, storedAt }`, 404 for a missing event and 410 for a KCISA link after the portal closes.
 
 IDs are `tour-…`, `fstvl-…`, `kopis-…`, `event-…` or bare digits for KCISA. The prefix alone selects the source, and an ID is never tried against another one. Dates are YYYYMMDD strings and regions are the labels in `lib/areaCodes.ts`.
 

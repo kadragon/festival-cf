@@ -7,7 +7,7 @@ import { item, toDetail, type SourceAdapter, type SourceItem } from './types'
 export const KCISA_END = '20270212'
 
 const PAGE_SIZE = 50
-const MAX_PAGES = 5
+const MAX_PAGES = 20
 
 type RecordFields = Record<string, string>
 
