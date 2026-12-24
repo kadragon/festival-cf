@@ -34,7 +34,7 @@ async function FestivalSection({ area }: { area: string }) {
   } = classify(items, result.items)
 
   return (
-    <div className="flex flex-col">
+    <div>
       <SourceNotice sources={result.sources} />
       <FestivalGrid
         key={area}
@@ -43,6 +43,7 @@ async function FestivalSection({ area }: { area: string }) {
         upcomingItems={upcoming}
         initialHasMore={hasMore}
         initialVersion={result.version}
+        sources={result.sources}
         area={area}
         weekendVisitItems={weekendVisitItems}
         weekendVisitCount={weekendVisitCount}

@@ -1,4 +1,5 @@
-import type { FestivalItem } from './sources/types'
+import type { SourceStatus } from './snapshot'
+import type { FestivalItem, SourceId } from './sources/types'
 
 // Servers can briefly disagree on the list, so ask the reader before restarting again.
 const MAX_RESTARTS = 3
@@ -13,9 +14,18 @@ interface FirstPage {
 interface FeedStep {
   /** Events not shown before. */
   items: FestivalItem[]
+  /** The state of every source when this page was read. */
+  sources: SourceStatus[]
   hasMore: boolean
   /** The list keeps changing, so the reader decides whether to go on. */
   paused: boolean
+}
+
+/** The sources with collected events, each once. The first status of a source wins. */
+export function creditedSources(statuses: SourceStatus[]): SourceStatus[] {
+  const credited = new Map<SourceId, SourceStatus>()
+  for (const it of statuses) if (it.collectedAt && !credited.has(it.id)) credited.set(it.id, it)
+  return [...credited.values()]
 }
 
 const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
@@ -47,11 +57,14 @@ export function createFestivalFeed({ area, items: first, version: firstVersion }
       if (area) params.set('area', area)
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean; version?: string }
+      const data = (await res.json()) as {
+        items?: FestivalItem[]; sources?: SourceStatus[]; hasMore?: boolean; version?: string
+      }
       const items = (data.items ?? []).filter(isNew)
+      const sources = data.sources ?? []
       if (data.version === version) {
         page++
-        return { items, hasMore: data.hasMore ?? false, paused: false }
+        return { items, sources, hasMore: data.hasMore ?? false, paused: false }
       }
       // A source came or went, so earlier pages may hold events not shown yet.
       // Read them again. The ID check above drops the ones already here.
@@ -59,7 +72,7 @@ export function createFestivalFeed({ area, items: first, version: firstVersion }
       page = 1
       const paused = ++restarts > MAX_RESTARTS
       if (paused) restarts = 0
-      return { items, hasMore: true, paused }
+      return { items, sources, hasMore: true, paused }
     },
   }
 }

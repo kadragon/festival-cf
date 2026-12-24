@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { type FestivalItem } from '@/lib/tourApi'
+import { type FestivalItem, type SourceStatus } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
-import { createFestivalFeed } from '@/lib/festivalFeed'
+import { createFestivalFeed, creditedSources } from '@/lib/festivalFeed'
 import { cn } from '@/lib/cn'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
+import SourceCredits from './SourceCredits'
 
 interface Props {
   ongoingItems: FestivalItem[]
@@ -18,6 +19,8 @@ interface Props {
   initialHasMore: boolean
   /** Identifies the list that the first page was cut from. */
   initialVersion: string
+  /** The state of every source on the first page. */
+  sources: SourceStatus[]
   area: string
   weekend: { saturday: string; sunday: string }
 }
@@ -77,10 +80,13 @@ export default function FestivalGrid({
   upcomingItems,
   initialHasMore,
   initialVersion,
+  sources,
   area,
   weekend,
 }: Props) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
+  // Sources whose events arrived with a later page.
+  const [laterSources, setLaterSources] = useState<SourceStatus[]>([])
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -97,6 +103,7 @@ export default function FestivalGrid({
     try {
       const step = await feed.next()
       if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
+      setLaterSources((prev) => creditedSources([...prev, ...step.sources]))
       setHasMore(step.hasMore)
       setLoadFailed(step.paused)
     } catch (err) {
@@ -120,6 +127,8 @@ export default function FestivalGrid({
     return () => observer.disconnect()
   }, [loadMore, weekendOnly])
 
+  const credits = <SourceCredits sources={[...sources, ...laterSources]} />
+
   if (
     ongoingItems.length === 0 &&
     thisWeekendItems.length === 0 &&
@@ -130,11 +139,14 @@ export default function FestivalGrid({
     !loading
   ) {
     return (
-      <div className="rule-double border-x-0 border-b-0 py-24 text-center">
-        <p className="mb-3 font-display text-4xl text-ink/15">휴간</p>
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
-          해당 지역 행사 소식이 없습니다
-        </p>
+      <div>
+        <div className="rule-double border-x-0 border-b-0 py-24 text-center">
+          <p className="mb-3 font-display text-4xl text-ink/15">휴간</p>
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-ink-soft">
+            해당 지역 행사 소식이 없습니다
+          </p>
+        </div>
+        {credits}
       </div>
     )
   }
@@ -201,6 +213,7 @@ export default function FestivalGrid({
           )}
         </>
       )}
+      {credits}
     </div>
   )
 }
