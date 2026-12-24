@@ -1,130 +1,176 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  eventRow, festivalRow, fetchMock, kcisaRow, kcisaXml, kopisRow, kopisXml, resetServer, standardJson, stubServer, tourJson, tourRow,
+} from './sources/testing'
 
-vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env: {} }) }))
+const store = new Map<string, string>()
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => ({
+    env: { NEXT_INC_CACHE_KV: {
+      get: async (key: string) => JSON.parse(store.get(key) ?? 'null'),
+      put: async (key: string, value: string) => { store.set(key, value) },
+    } },
+    ctx: { waitUntil: () => {} },
+  }),
+}))
 
-const fetchMock = vi.fn<typeof fetch>()
-const item = '<item><seq>384565</seq><title>서울 &amp; 부산</title><area>서울</area>' +
-  '<startDate>20260601</startDate><endDate>20261231</endDate><phone>02123</phone>' +
-  '<imgUrl>http://www.culture.go.kr/example.png</imgUrl><url>javascript:void(0)</url></item>'
+const ALL_KEYS = { DATA_GO_KR_APIKEY: 'data-key', KOPIS_API_KEY: 'kopis-key' }
+// What production has on 2026-12-24.
+const CURRENT_KEYS = { DATA_GO_KR_APIKEY: 'data-key', OPEN_DATA_API_PROXY_URL: 'https://proxy.example', OPEN_DATA_X_API_KEY: 'px' }
 
-function xml(items: string, count = 1) {
-  return new Response('<response><header><resultCode>00</resultCode></header>' +
-    `<body><totalCount>${count}</totalCount><items>${items}</items></body></response>`)
-}
+type Route = () => Response
+const down: Route = () => new Response('down', { status: 503 })
+const kopisDetail: Route = () => kopisXml(kopisRow('PF285965'))
+const routes: Record<string, Route> = {}
 
-async function setup(proxy = false) {
-  vi.stubEnv('OPEN_DATA_API_PROXY_URL', proxy ? 'https://proxy.example/' : '')
-  vi.stubEnv('OPEN_DATA_X_API_KEY', proxy ? 'test' : '')
-  vi.stubEnv('DATA_GO_KR_APIKEY', 'encoded%2Bkey')
-  vi.stubGlobal('fetch', fetchMock)
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00+09:00'), toFake: ['Date'] })
+  store.clear()
+  Object.assign(routes, {
+    KorService2: () => tourJson({ item: [tourRow] }, 1),
+    cltur_fstvl: () => standardJson([festivalRow]),
+    pblprfr_event: () => standardJson([eventRow]),
+    'kopis.or.kr': kopisDetail,
+    cultureinfo: () => kcisaXml(kcisaRow),
+  })
+  fetchMock.mockImplementation(async url => {
+    const key = Object.keys(routes).find(part => String(url).includes(part))
+    return key ? routes[key]() : down()
+  })
+})
+afterEach(resetServer)
+
+async function api(env: Parameters<typeof stubServer>[0] = ALL_KEYS) {
+  stubServer(env)
   return import('./tourApi')
 }
+const states = (sources: { id: string; state: string }[]) => Object.fromEntries(sources.map(it => [it.id, it.state]))
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
-  vi.resetModules()
-  vi.restoreAllMocks()
-  fetchMock.mockReset()
-})
-
-it('requests a regional festival page with the proxy header only', async () => {
-  const api = await setup(true)
-  fetchMock.mockResolvedValue(xml(item + item.replace('384565', '42'), 102))
-  const page = await api.fetchFestivalList('서울', 2)
-  const [url, init] = fetchMock.mock.calls[0]
-  expect(decodeURIComponent(String(url))).toBe(
-    'https://proxy.example/B553457/cultureinfo/area2?PageNo=2&numOfrows=50&serviceTp=B&sortStdr=1&sido=서울'
-  )
-  expect(init?.headers).toEqual({ 'x-api-key': 'test' })
-  expect(init?.signal).toBeInstanceOf(AbortSignal)
-  expect(page.items.map(row => row.contentid)).toEqual(['384565', '42'])
-  expect(page.hasMore).toBe(true)
-})
-
-it('maps a singleton detail without coercing phone numbers or exposing unsafe URLs', async () => {
-  const api = await setup()
-  fetchMock.mockResolvedValue(xml(item))
-  expect(await api.fetchFestivalDetail('384565')).toMatchObject({
-    title: '서울 & 부산', tel: '02123', homepage: '', eventstartdate: '20260601',
-    firstimage: 'https://www.culture.go.kr/example.png',
+describe('fetchFestivals', () => {
+  it('combines the five sources and sends no detail fields', async () => {
+    const { items, sources } = await (await api()).fetchFestivals('')
+    expect(items.map(it => it.sources[0]).sort()).toEqual(['event', 'fstvl', 'kcisa', 'kopis', 'tour'])
+    expect(new Set(sources.map(it => it.state))).toEqual(new Set(['ok']))
+    expect(items.find(it => it.sources[0] === 'fstvl')).not.toHaveProperty('overview')
   })
-  expect(fetchMock).toHaveBeenCalledTimes(1)
-  expect(fetchMock.mock.calls[0][0]).toBe(
-    'https://apis.data.go.kr/B553457/cultureinfo/detail2?seq=384565&serviceKey=encoded%2Bkey'
-  )
-})
 
-it('recognizes empty list and detail results', async () => {
-  const api = await setup()
-  fetchMock.mockResolvedValueOnce(xml('', 0)).mockResolvedValueOnce(xml('', 0))
-  expect(await api.fetchFestivalList('')).toEqual({ items: [], hasMore: false })
-  expect(await api.fetchFestivalDetail('999999999')).toBeNull()
-})
+  it.each(['KorService2', 'cltur_fstvl', 'pblprfr_event', 'kopis.or.kr', 'cultureinfo'])(
+    'keeps the other sources when %s fails', async broken => {
+      routes[broken] = down
+      const { items, sources } = await (await api()).fetchFestivals('')
+      expect(items).toHaveLength(4)
+      expect(sources.filter(it => it.state === 'error')).toHaveLength(1)
+    })
 
-it.each(['<response><header><resultCode>04</resultCode></header></response>',
-  '<OpenAPI_ServiceResponse><cmmMsgHeader/></OpenAPI_ServiceResponse>', 'upstream timeout',
-  '<response><header><resultCode>00</resultCode></header><body/></response>'])(
-  'rejects errors and invalid envelopes: %s', async body => {
-    const api = await setup()
-    fetchMock.mockResolvedValue(new Response(body))
-    await expect(api.fetchFestivalList('')).rejects.toThrow()
-  }
-)
+  it('separates an empty source from a failed one and from one without a key', async () => {
+    routes.KorService2 = () => tourJson('', 0)
+    routes.cltur_fstvl = down
+    const { sources } = await (await api({ DATA_GO_KR_APIKEY: 'data-key' })).fetchFestivals('')
+    expect(states(sources)).toEqual({ tour: 'empty', fstvl: 'error', kcisa: 'ok', kopis: 'disabled', event: 'ok' })
+  })
 
-it.each(['timeout', '504'])('falls back once on proxy %s without forwarding headers', async failure => {
-  const api = await setup(true)
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  if (failure === 'timeout') {
-    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
-    fetchMock.mockRejectedValueOnce(new Error('timeout'))
-  } else {
-    fetchMock.mockResolvedValueOnce(new Response('timeout', { status: 504 }))
-  }
-  fetchMock.mockResolvedValueOnce(xml(item))
-  expect((await api.fetchFestivalList('')).items).toHaveLength(1)
-  expect(fetchMock.mock.calls[1][1]?.headers).toBeUndefined()
-  expect(fetchMock.mock.calls[1][0]).toMatch(/^https:\/\/apis\.data\.go\.kr\//)
-})
+  it('keeps the KCISA list with only the current production settings', async () => {
+    routes.KorService2 = () => new Response('{"error":"Not Found"}', { status: 404 })
+    routes.cltur_fstvl = routes.pblprfr_event = () => new Response('denied', { status: 403 })
+    const { items, sources } = await (await api(CURRENT_KEYS)).fetchFestivals('')
+    expect(items.map(it => it.contentid)).toEqual(['384565'])
+    expect(states(sources)).toEqual({ tour: 'error', fstvl: 'error', kcisa: 'ok', kopis: 'disabled', event: 'error' })
+  })
 
-it('checks HTTP status before parsing and never retries a denied request', async () => {
-  const api = await setup(true)
-  fetchMock.mockResolvedValue(new Response('denied', { status: 403 }))
-  await expect(api.fetchFestivalList('')).rejects.toThrow('HTTP 403')
-  expect(fetchMock).toHaveBeenCalledTimes(1)
-})
+  it('fails when no source has data', async () => {
+    for (const key of Object.keys(routes)) routes[key] = down
+    await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
+  })
 
-it('decodes KCISA entities once after XML parsing in list and detail for 412794', async () => {
-  const api = await setup()
-  const record = '<item><seq>412794</seq>' +
-    '<title>2026 디지털아트 컬처랩 쇼케이스 《오픈 랩》 연계 프로그램 &amp;lt;오픈 랩 크리틱&amp;gt;</title>' +
-    '<place>서울 &amp;amp; 부산</place>' +
-    '<contents1>&amp;quot;A&amp;#39;&amp;nbsp;&#8211; &#x27; &amp;amp;lt;</contents1></item>'
-  fetchMock.mockResolvedValueOnce(xml(record)).mockResolvedValueOnce(xml(record))
-  const expected = {
-    title: '2026 디지털아트 컬처랩 쇼케이스 《오픈 랩》 연계 프로그램 <오픈 랩 크리틱>',
-    addr2: '서울 & 부산',
-  }
-  expect((await api.fetchFestivalList('')).items[0]).toMatchObject(expected)
-  expect(await api.fetchFestivalDetail('412794')).toMatchObject({
-    ...expected, overview: `"A'\u00a0– ' &lt;`,
+  it('does not present missing settings as a list without events', async () => {
+    await expect((await api({})).fetchFestivals('')).rejects.toThrow('No event source')
+  })
+
+  it('changes the list version only when the events change', async () => {
+    const { fetchFestivals } = await api()
+    const { version } = await fetchFestivals('')
+    expect((await fetchFestivals('')).version).toBe(version)
+    routes.cltur_fstvl = down
+    store.clear()
+    expect((await (await api()).fetchFestivals('')).version).not.toBe(version)
+  })
+
+  it('filters by region and ignores an unknown one', async () => {
+    const { fetchFestivals } = await api()
+    expect((await fetchFestivals('부산')).items.map(it => it.contentid)).toEqual(['tour-2612918'])
+    expect((await fetchFestivals('제주')).items).toEqual([])
+    expect((await fetchFestivals('없는곳')).items).toHaveLength(5)
+  })
+
+  it('pages through every merged event exactly once', async () => {
+    routes.KorService2 = () => tourJson({ item: Array.from({ length: 120 }, (_, i) => ({ ...tourRow, contentid: `${i}` })) }, 120)
+    const { fetchFestivals, festivalPage } = await api()
+    const { items } = await fetchFestivals('')
+    const pages = [1, 2, 3, 4].map(page => festivalPage(items, page))
+    expect(pages.map(it => it.items.length)).toEqual([50, 50, 24, 0])
+    expect(pages.map(it => it.hasMore)).toEqual([true, true, false, false])
+    expect(new Set(pages.flatMap(it => it.items.map(row => row.contentid))).size).toBe(124)
+  })
+
+  it('stops asking KCISA on the day the portal closes', async () => {
+    vi.setSystemTime(new Date('2027-02-11T23:59:00+09:00'))
+    expect(states((await (await api()).fetchFestivals('')).sources)).toHaveProperty('kcisa')
+    vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
+    fetchMock.mockClear()
+    expect(states((await (await api()).fetchFestivals('')).sources)).not.toHaveProperty('kcisa')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cultureinfo'))).toBe(false)
   })
 })
 
-it('keeps valid rows and pagination on a mixed page', async () => {
-  const api = await setup(true)
-  const emptyTitle = '<item><seq>1</seq><title/></item>'
-  const repeated = item.replace('</item>', '<phone>02</phone></item>')
-  fetchMock.mockResolvedValue(xml(item + emptyTitle + repeated + item.replace('384565', '42'), 51))
-  const page = await api.fetchFestivalList('')
-  expect(page.items.map(row => row.contentid)).toEqual(['384565', '42'])
-  expect(page.hasMore).toBe(true)
+describe('fetchFestivalDetail', () => {
+  it('opens the same event as the list for every source', async () => {
+    const { fetchFestivals, fetchFestivalDetail } = await api()
+    const { items } = await fetchFestivals('')
+    expect(items).toHaveLength(5)
+    for (const { contentid, title, eventstartdate, eventenddate, sources } of items) {
+      expect(await fetchFestivalDetail(contentid)).toMatchObject({
+        state: 'found', storedAt: null, detail: { contentid, title, eventstartdate, eventenddate, sources },
+      })
+    }
+  })
+
+  it('sends a bare number to KCISA only', async () => {
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail('384565')).toMatchObject({ state: 'found', detail: { sources: ['kcisa'] } })
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).every(url => url.includes('cultureinfo/detail2'))).toBe(true)
+  })
+
+  it('retires KCISA links without any request once the portal is closed', async () => {
+    vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
+    expect(await (await api()).fetchFestivalDetail('384565')).toEqual({ state: 'retired' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['kcisa-1', 'tour-', 'tour-1/../2', 'tour-abc', 'kopis-1', 'constructor', ''])(
+    'treats "%s" as missing without a request', async id => {
+      expect(await (await api()).fetchFestivalDetail(id)).toEqual({ state: 'missing' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+  it('shows the stored row as older data when the live detail fails', async () => {
+    const { fetchFestivals, fetchFestivalDetail } = await api()
+    await fetchFestivals('')
+    routes['kopis.or.kr'] = down
+    expect(await fetchFestivalDetail('kopis-PF285965')).toMatchObject({
+      state: 'found', storedAt: '2026-12-24T03:00:00.000Z', detail: { title: '리턴 [대학로]' },
+    })
+    await expect(fetchFestivalDetail('kopis-PF999')).rejects.toThrow('KOPIS')
+  })
+
+  it('does not call a standard data link missing while the source is down', async () => {
+    routes.cltur_fstvl = down
+    const { fetchFestivalDetail } = await api()
+    await expect(fetchFestivalDetail('fstvl-0123456789abcdef')).rejects.toThrow('unavailable')
+    expect(await fetchFestivalDetail('event-0123456789abcdef')).toEqual({ state: 'missing' })
+  })
 })
 
-it('rejects a wholly malformed page and malformed details', async () => {
-  const api = await setup()
-  const bad = '<item><seq>1</seq><title/></item>'
-  fetchMock.mockResolvedValueOnce(xml(bad)).mockResolvedValueOnce(xml(bad + item))
-  await expect(api.fetchFestivalList('')).rejects.toThrow('Invalid KCISA record')
-  await expect(api.fetchFestivalDetail('1')).rejects.toThrow('Invalid KCISA record')
+it('keeps TourAPI rows out of KV', async () => {
+  await (await api()).fetchFestivals('')
+  expect([...store.keys()].sort()).toEqual(['event', 'fstvl', 'kcisa', 'kopis'].map(id => `event-snapshot/v1/${id}`))
 })

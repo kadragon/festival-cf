@@ -7,15 +7,16 @@ Only documents what TypeScript strict mode and Tailwind do NOT already catch.
 | Element | Pattern | Example |
 |---------|---------|---------|
 | Components | PascalCase, noun | `FestivalCard.tsx`, `AreaFilter.tsx` |
-| Lib utilities | camelCase, verb | `fetchFestivalList`, `todayStr` |
-| Types/interfaces | PascalCase | `FestivalItem`, `DetailCommon` |
+| Lib utilities | camelCase, verb | `fetchFestivals`, `todayStr` |
+| Types/interfaces | PascalCase | `FestivalItem`, `SourceStatus` |
 | API route dirs | kebab-case | `app/api/festivals/` |
 | CSS variables | `--kebab-case` | `--header-h` |
 | Env vars | `SCREAMING_SNAKE_CASE` | `DATA_GO_KR_APIKEY` |
 
 ## Error Handling
 
-- **Every fetch must check `res.ok`** before parsing XML. KCISA errors may return HTML or an error envelope.
+- **Every fetch must check `res.ok`** before parsing, then the result code. Upstream errors may return HTML or an error envelope, and KOPIS sends them as HTTP 200.
+- **Never log a request URL or a raw fetch error.** URLs carry service keys. Adapter errors name only the source and the status.
 - **Never swallow unknown errors** — `catch (e) { console.warn(...) }` at minimum. Empty `catch {}` blocks are prohibited.
 - **Propagate errors up** to the closest `error.tsx` boundary or route handler 500 response; don't swallow and return empty arrays silently.
 

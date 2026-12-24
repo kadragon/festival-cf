@@ -1,168 +1,103 @@
-import { ALL_ENTITIES, EntityDecoder } from '@nodable/entities'
-import { getCloudflareContext } from '@opennextjs/cloudflare'
-import { XMLParser, XMLValidator } from 'fast-xml-parser'
+import { createHash } from 'node:crypto'
 import { AREA_CODES } from './areaCodes'
+import { todayStr } from './date'
+import { filterEligibleFestivals, orderFestivals } from './festivals'
+import { mergeEvents } from './merge'
+import { findStored, loadSource, type SourceStatus } from './snapshot'
+import { kcisa, KCISA_END } from './sources/kcisa'
+import { kopis } from './sources/kopis'
+import { event, fstvl } from './sources/standard'
+import { tour } from './sources/tour'
+import { 
+  SOURCE_IDS, toDetail, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
+} from './sources/types'
 
-const API_PATH = '/B553457/cultureinfo'
+export type { SourceStatus } from './snapshot'
+export { SOURCES, type FestivalDetail, type FestivalItem, type SourceId } from './sources/types'
 
-// Single source of truth for CF env keys used by this module.
-const CF_ENV_KEYS = ['DATA_GO_KR_APIKEY', 'OPEN_DATA_API_PROXY_URL', 'OPEN_DATA_X_API_KEY'] as const
+const HOUR = 3_600_000
 
-// .dev.vars values are exposed via getCloudflareContext().env during `next dev`,
-// and via process.env on the deployed Worker. Read both so the same code works
-// in dev and prod. async: true is required from RSC/SSG paths in dev.
-// CF env wins over process.env, allowing .dev.vars to override host env in dev.
-let cachedEnv: Record<string, string | undefined> | null = null
-async function readEnv(): Promise<Record<string, string | undefined>> {
-  if (cachedEnv) return cachedEnv
-  const fromProcess = process.env as Record<string, string | undefined>
+// KTO's ordinary usage type does not allow storing responses on a server, so
+// TourAPI rows stay in Worker memory. See docs/design/multi-source-events.md.
+const REGISTRY: Record<SourceId, { adapter: SourceAdapter; ttl: number; persist: boolean }> = {
+  tour: { adapter: tour, ttl: HOUR / 2, persist: false },
+  fstvl: { adapter: fstvl, ttl: 12 * HOUR, persist: true },
+  kcisa: { adapter: kcisa, ttl: HOUR / 2, persist: true },
+  kopis: { adapter: kopis, ttl: 6 * HOUR, persist: true },
+  event: { adapter: event, ttl: 12 * HOUR, persist: true },
+}
+
+const PAGE_SIZE = 50
+
+const kcisaClosed = () => todayStr() >= KCISA_END
+
+const load = (id: SourceId) => {
+  const { adapter, ttl, persist } = REGISTRY[id]
+  return loadSource(id, { ttl, persist, collect: adapter.collect })
+}
+
+/** Changes when an event moves, so the client knows that its page offsets no longer fit. */
+function listVersion(items: FestivalItem[]): string {
+  return createHash('sha256').update(items.map(it => it.contentid).join()).digest('hex').slice(0, 12)
+}
+
+// Standard data rows carry their detail, which the list does not need.
+function listFields(source: SourceItem): FestivalItem {
+  const { overview: _o, homepage: _h, price: _p, playtime: _t, age: _a, organizer: _r, booking: _b, ...fields } = source
+  return fields
+}
+
+/** Every current and upcoming event of a region, merged across the sources. */
+export async function fetchFestivals(area: string) {
+  const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
+  const results = await Promise.all(active.map(load))
+  if (!results.some(it => it.collectedAt)) throw new Error('No event source is available')
+  const region = AREA_CODES.some(({ code }) => code === area) ? area : ''
+  const items = filterEligibleFestivals(mergeEvents(results.flatMap(it => it.items.map(listFields))), todayStr())
+    .filter(it => !region || it.areacode === region)
+  const sources: SourceStatus[] = results.map(({ items: _, ...status }) => status)
+  const ordered = orderFestivals(items, todayStr(), PAGE_SIZE)
+  return { items: ordered, sources, version: listVersion(ordered) }
+}
+
+export function festivalPage<T>(items: T[], page: number) {
+  return { items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), hasMore: items.length > page * PAGE_SIZE }
+}
+
+export type FestivalLookup =
+  | { state: 'found'; detail: FestivalDetail; storedAt: string | null }
+  | { state: 'missing' }
+  /** A KCISA link opened after the culture portal closed. */
+  | { state: 'retired' }
+
+/** The prefix names the source. Bare digits are KCISA links from before the other sources. */
+function parseId(contentid: string): { source: SourceId; nativeId: string } | null {
+  if (/^\d+$/.test(contentid)) return { source: 'kcisa', nativeId: contentid }
+  const [, source, nativeId] = contentid.match(/^(tour|fstvl|kopis|event)-(\w+)$/) ?? []
+  return source ? { source: source as SourceId, nativeId } : null
+}
+
+export async function fetchFestivalDetail(contentid: string): Promise<FestivalLookup> {
+  const id = parseId(contentid)
+  if (!id) return { state: 'missing' }
+  if (id.source === 'kcisa' && kcisaClosed()) return { state: 'retired' }
+
+  const { adapter } = REGISTRY[id.source]
+  if (!adapter.detail) {
+    const { items, state, collectedAt } = await load(id.source)
+    const found = items.find(it => it.contentid === contentid)
+    if (found) return { state: 'found', detail: toDetail(found), storedAt: state === 'stale' ? collectedAt : null }
+    // Without a complete collection a missing row proves nothing.
+    if (state !== 'ok' && state !== 'empty') throw new Error(`${id.source} is unavailable`)
+    return { state: 'missing' }
+  }
   try {
-    const { env } = await getCloudflareContext({ async: true })
-    const envObj = (env || {}) as unknown as Record<string, unknown>
-    const cfVars: Record<string, string | undefined> = {}
-    for (const key of CF_ENV_KEYS) {
-      const val = envObj[key]
-      if (typeof val === 'string') cfVars[key] = val
-    }
-    cachedEnv = { ...fromProcess, ...cfVars }
+    const detail = await adapter.detail(id.nativeId)
+    return detail ? { state: 'found', detail, storedAt: null } : { state: 'missing' }
   } catch (err) {
-    // Expected when not in Workers runtime (e.g. pure Node dev or unit tests).
-    // Only log genuinely unexpected errors so SDK bugs don't disappear silently.
-    if (!(err instanceof Error) || !err.message.toLowerCase().includes('cloudflare')) {
-      console.warn('[tourApi] getCloudflareContext failed, falling back to process.env:', err)
-    }
-    cachedEnv = fromProcess
-  }
-  return cachedEnv
-}
-
-const parser = new XMLParser({ parseTagValue: false, isArray: (name) => name === 'item' })
-
-const decoder = new EntityDecoder({ namedEntities: ALL_ENTITIES })
-
-type RecordFields = Record<string, string>
-
-type Operation = 'area2' | 'detail2'
-
-function parseResponse(xml: string, operation: Operation) {
-  if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
-    throw new Error('Invalid KCISA XML')
-  }
-  const { response } = parser.parse(xml)
-  if (response?.header?.resultCode !== '00') throw new Error('KCISA request failed')
-  const items = response.body?.items
-  if (items === '') return { records: [], count: response.body.totalCount }
-  if (!Array.isArray(items?.item)) throw new Error('Missing KCISA items')
-  const records: RecordFields[] = []
-  for (const row of items.item) {
-    if (!row || !/^\d+$/.test(row.seq) || !row.title ||
-        Object.values(row).some(value => typeof value !== 'string')) {
-      if (operation === 'area2') continue
-      throw new Error('Invalid KCISA record')
-    }
-    // KCISA can embed HTML entities inside XML-escaped text.
-    for (const key of Object.keys(row)) row[key] = decoder.decode(row[key])
-    records.push(row)
-  }
-  if (!records.length) throw new Error('Invalid KCISA record')
-  return { records, count: response.body.totalCount }
-}
-
-async function request(operation: Operation, params: Record<string, string>) {
-  const env = await readEnv()
-  const proxy = env.OPEN_DATA_API_PROXY_URL
-  const proxyKey = env.OPEN_DATA_X_API_KEY
-  const key = env.DATA_GO_KR_APIKEY
-  if (Boolean(proxy) !== Boolean(proxyKey)) {
-    throw new Error('Both OPEN_DATA_API_PROXY_URL and OPEN_DATA_X_API_KEY must be set together')
-  }
-  const path = `${API_PATH}/${operation}?${new URLSearchParams(params)}`
-  const next = { revalidate: operation === 'area2' ? 60 : 300 }
-  if (proxy && proxyKey) {
-    const signal = AbortSignal.timeout(5000)
-    try {
-      const res = await fetch(proxy.replace(/\/$/, '') + path, {
-        headers: { 'x-api-key': proxyKey }, next, signal,
-      })
-      if (res.ok) return parseResponse(await res.text(), operation)
-      if (!key || res.status < 500) throw new Error(`KCISA proxy HTTP ${res.status}`)
-      console.warn('[tourApi] proxy HTTP', res.status, 'using direct access')
-    } catch (error) {
-      if (!key || !signal.aborted) throw error
-      console.warn('[tourApi] proxy timed out, using direct access')
-    }
-  }
-  if (!key) throw new Error('DATA_GO_KR_APIKEY not configured')
-  // The direct service key is already URL-encoded.
-  const res = await fetch(`https://apis.data.go.kr${path}&serviceKey=${key}`, {
-    next, signal: AbortSignal.timeout(5000),
-  })
-  if (!res.ok) throw new Error(`KCISA HTTP ${res.status}`)
-  return parseResponse(await res.text(), operation)
-}
-
-export interface FestivalItem {
-  addr1: string
-  addr2: string
-  areacode: string
-  contentid: string
-  contenttypeid: string
-  eventstartdate: string
-  eventenddate: string
-  firstimage: string
-  firstimage2: string
-  mapx: string
-  mapy: string
-  sigungucode: string
-  tel: string
-  title: string
-}
-
-function webUrl(value?: string) {
-  return value && /^https?:\/\//i.test(value) && URL.canParse(value) ? value : ''
-}
-
-function festival(row: RecordFields): FestivalItem {
-  return {
-    contentid: row.seq,
-    contenttypeid: 'B',
-    title: row.title,
-    eventstartdate: row.startDate ?? '',
-    eventenddate: row.endDate ?? '',
-    addr1: row.placeAddr || [row.area, row.sigungu].filter(Boolean).join(' '),
-    addr2: row.place ?? '',
-    areacode: row.area ?? '',
-    sigungucode: row.sigungu ?? '',
-    firstimage: webUrl(row.imgUrl || row.thumbnail).replace(/^http:/, 'https:'),
-    firstimage2: '',
-    mapx: row.gpsX ?? '',
-    mapy: row.gpsY ?? '',
-    tel: row.phone ?? '',
+    const stored = await findStored(id.source, contentid)
+    if (!stored) throw err
+    console.warn('[tourApi] detail unavailable, using the stored row:', err instanceof Error ? err.message : 'unknown')
+    return { state: 'found', detail: toDetail(stored.item), storedAt: new Date(stored.collectedAt).toISOString() }
   }
 }
-
-export async function fetchFestivalList(area: string, page = 1) {
-  const size = 50
-  const params: Record<string, string> = {
-    PageNo: String(page), numOfrows: String(size), serviceTp: 'B', sortStdr: '1',
-  }
-  if (area && AREA_CODES.some(({ code }) => code === area)) params.sido = area
-  const { records, count } = await request('area2', params)
-  if (!/^\d+$/.test(count)) throw new Error('Invalid KCISA totalCount')
-  return { items: records.map(festival), hasMore: Number(count) > page * size }
-}
-
-export async function fetchFestivalDetail(seq: string) {
-  if (!/^\d+$/.test(seq)) return null
-  const { records } = await request('detail2', { seq })
-  const row = records[0]
-  if (!row) return null
-  return {
-    ...festival(row),
-    overview: row.contents1 ?? '',
-    homepage: webUrl(row.url) || webUrl(row.placeUrl),
-    price: row.price ?? '',
-  }
-}
-
-export type FestivalDetail = NonNullable<Awaited<ReturnType<typeof fetchFestivalDetail>>>

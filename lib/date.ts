@@ -21,8 +21,9 @@ export function todayStr(): string {
   return toYmd(kstWallClockAsUtc())
 }
 
-export function daysAgoStr(days: number): string {
-  return toYmd(addDays(kstWallClockAsUtc(), -days))
+/** The KST date `days` from today. Negative values go back. */
+export function daysFromNowStr(days: number): string {
+  return toYmd(addDays(kstWallClockAsUtc(), days))
 }
 
 /** This week's Sunday (KST); today when today is Sunday. */
@@ -47,6 +48,12 @@ export function formatMonthDay(yyyymmdd: string): string {
 export function formatDate(yyyymmdd: string): string {
   if (!yyyymmdd || yyyymmdd.length < 8) return ''
   return `${yyyymmdd.slice(0, 4)}.${yyyymmdd.slice(4, 6)}.${yyyymmdd.slice(6, 8)}`
+}
+
+/** ISO timestamp → "YYYY.MM.DD HH:mm" in KST */
+export function formatKstTime(iso: string): string {
+  const kst = new Date(Date.parse(iso) + KST_OFFSET_MS).toISOString()
+  return `${kst.slice(0, 10).replace(/-/g, '.')} ${kst.slice(11, 16)}`
 }
 
 export function festivalStatus(start: string, end: string): 'ongoing' | 'upcoming' | 'ended' {

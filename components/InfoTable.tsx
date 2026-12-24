@@ -1,4 +1,4 @@
-import { ExternalLink, Phone, MapPin, Clock, Star } from 'lucide-react'
+import { ExternalLink, Phone, MapPin, Clock, Star, Ticket, User } from 'lucide-react'
 import { type FestivalDetail } from '@/lib/tourApi'
 import { formatDate } from '@/lib/date'
 
@@ -42,7 +42,11 @@ export default function InfoTable({ common }: Props) {
         )}
         <Row label="행사장" value={common.addr2} icon={MapPin} />
         <Row label="주소" value={common.addr1} icon={MapPin} />
+        <Row label="시간" value={common.playtime} icon={Clock} />
+        <Row label="관람 연령" value={common.age} icon={User} />
         <Row label="이용 요금" value={common.price} icon={Star} />
+        <Row label="예매" value={common.booking.filter(it => !it.url).map(it => it.name).join(', ')} icon={Ticket} />
+        <Row label="주최" value={common.organizer} icon={User} />
         <Row label="문의" value={common.tel} icon={Phone} />
       </div>
 
@@ -58,6 +62,18 @@ export default function InfoTable({ common }: Props) {
             지도에서 보기
           </a>
         )}
+        {common.booking.filter(it => it.url).map(it => (
+          <a
+            key={it.url}
+            href={it.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-md border-2 border-ink/20 py-2.5 font-mono text-xs font-bold uppercase tracking-wide text-ink-soft transition hover:border-ink hover:text-ink"
+          >
+            <Ticket className="h-4 w-4" />
+            {it.name}
+          </a>
+        ))}
         {common.homepage && (
           <a
             href={common.homepage}

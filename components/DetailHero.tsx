@@ -17,7 +17,7 @@ export default function DetailHero({ common }: Props) {
 
   return (
     <div className="relative h-72 w-full overflow-hidden border-b-[3px] border-double border-ink md:h-80 lg:h-[26rem]">
-      {common.firstimage ? (
+      {common.firstimage && !common.imageWhole ? (
         <Image
           src={common.firstimage}
           alt={common.title ?? ''}

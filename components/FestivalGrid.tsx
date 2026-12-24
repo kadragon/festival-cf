@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type FestivalItem } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
+import { withoutShown } from '@/lib/festivals'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
 
@@ -10,11 +11,18 @@ interface Props {
   ongoingItems: FestivalItem[]
   thisWeekendItems: FestivalItem[]
   weekendVisitItems: FestivalItem[]
+  /** Every event open this weekend, including those beyond weekendVisitItems. */
+  weekendVisitCount: number
   upcomingItems: FestivalItem[]
   initialHasMore: boolean
+  /** Identifies the list that the first page was cut from. */
+  initialVersion: string
   area: string
   weekend: { saturday: string; sunday: string }
 }
+
+// Servers can briefly disagree on the list, so ask the reader before restarting again.
+const MAX_RESTARTS = 3
 
 const GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
 
@@ -22,8 +30,10 @@ export default function FestivalGrid({
   ongoingItems,
   thisWeekendItems,
   weekendVisitItems,
+  weekendVisitCount,
   upcomingItems,
   initialHasMore,
+  initialVersion,
   area,
   weekend,
 }: Props) {
@@ -33,13 +43,11 @@ export default function FestivalGrid({
   const [loadFailed, setLoadFailed] = useState(false)
   const [weekendOnly, setWeekendOnly] = useState(false)
   const pageRef = useRef(2)
+  const versionRef = useRef(initialVersion)
+  const restartsRef = useRef(0)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  const initialIds = useRef(
-    new Set(
-      [...ongoingItems, ...thisWeekendItems, ...upcomingItems].map((it) => it.contentid)
-    )
-  )
+  const initialItems = useRef([...ongoingItems, ...thisWeekendItems, ...upcomingItems])
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return
@@ -50,16 +58,22 @@ export default function FestivalGrid({
       if (area) params.set('area', area)
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean }
+      const data = (await res.json()) as { items?: FestivalItem[]; hasMore?: boolean; version?: string }
       const newItems = data.items ?? []
       if (newItems.length) {
-        setExtraItems((prev) => {
-          const seen = new Set([
-            ...prev.map((it) => it.contentid),
-            ...initialIds.current,
-          ])
-          return [...prev, ...newItems.filter((it) => !seen.has(it.contentid))]
-        })
+        setExtraItems((prev) => [...prev, ...withoutShown([...initialItems.current, ...prev], newItems)])
+      }
+      if (data.version !== versionRef.current) {
+        // A source came or went, so earlier pages may hold events not shown yet.
+        // Read them again. The ID check above drops the ones already here.
+        versionRef.current = data.version ?? ''
+        pageRef.current = 1
+        setHasMore(true)
+        if (++restartsRef.current > MAX_RESTARTS) {
+          restartsRef.current = 0
+          setLoadFailed(true)
+        }
+        return
       }
       pageRef.current++
       setHasMore(data.hasMore ?? false)
@@ -127,11 +141,12 @@ export default function FestivalGrid({
             <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-ink">
               이번 주말 방문 가능
             </h2>
-            <span className="font-mono text-xs text-ink-soft">{weekendVisitItems.length}건</span>
+            <span className="font-mono text-xs text-ink-soft">{weekendVisitCount}건</span>
           </div>
           <p className="mb-6 font-serif text-sm leading-relaxed text-ink-soft">
-            처음 불러온 목록 기준이라 일부 축제가 빠졌을 수 있습니다. 운영 여부와 시간은 주최 측
-            공지를 꼭 확인하세요.
+            {weekendVisitCount > weekendVisitItems.length &&
+              `전체 ${weekendVisitCount}건 가운데 ${weekendVisitItems.length}건을 보여 드립니다. 지역을 고르면 더 자세히 볼 수 있습니다. `}
+            운영 여부와 시간은 주최 측 공지를 꼭 확인하세요.
           </p>
           {weekendVisitItems.length > 0 ? (
             <div className={GRID}>

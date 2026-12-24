@@ -1,20 +1,32 @@
-// KCISA uses the short Korean area name as the sido parameter.
+// Region labels shared by every source. The code doubles as the `area` query value.
 export const AREA_CODES = [
   { code: '', name: '전국' },
-  { code: '서울', name: '서울' },
-  { code: '인천', name: '인천' },
-  { code: '대전', name: '대전' },
-  { code: '대구', name: '대구' },
-  { code: '부산', name: '부산' },
-  { code: '울산', name: '울산' },
-  { code: '세종', name: '세종' },
-  { code: '경기', name: '경기' },
-  { code: '강원', name: '강원' },
-  { code: '충북', name: '충북' },
-  { code: '충남', name: '충남' },
-  { code: '경북', name: '경북' },
-  { code: '경남', name: '경남' },
-  { code: '전북', name: '전북' },
-  { code: '전남광주통합', name: '전남광주통합' },
-  { code: '제주', name: '제주' },
+  ...['서울', '인천', '대전', '대구', '부산', '울산', '세종', '경기', '강원', '충북', '충남',
+    '경북', '경남', '전북', '전남광주통합', '제주'].map(name => ({ code: name, name })),
 ]
+
+const ADDRESS_PREFIXES: [RegExp, string][] = [
+  [/^서울/, '서울'], [/^인천/, '인천'], [/^대전/, '대전'], [/^대구/, '대구'], [/^부산/, '부산'],
+  [/^울산/, '울산'], [/^세종/, '세종'], [/^경기/, '경기'], [/^강원/, '강원'],
+  [/^(충북|충청북도)/, '충북'], [/^(충남|충청남도)/, '충남'],
+  [/^(경북|경상북도)/, '경북'], [/^(경남|경상남도)/, '경남'],
+  [/^(전북|전라북도)/, '전북'], [/^제주/, '제주'],
+  // Bare "광주시" is the city in Gyeonggi, so only the metropolitan forms match.
+  [/^(전남|전라남도|광주광역시|광주(?=\s|$))/, '전남광주통합'],
+]
+
+export function regionFromAddress(address: string): string {
+  const text = address.trim()
+  return ADDRESS_PREFIXES.find(([prefix]) => prefix.test(text))?.[1] ?? ''
+}
+
+// 광주(29), 전남(46), 강원(42) and 전북(45) were renumbered. Old rows can still carry the old code.
+const LEGAL_DONG_REGIONS: Record<string, string> = {
+  '11': '서울', '12': '전남광주통합', '26': '부산', '27': '대구', '28': '인천', '29': '전남광주통합',
+  '30': '대전', '31': '울산', '36': '세종', '41': '경기', '42': '강원', '43': '충북', '44': '충남',
+  '45': '전북', '46': '전남광주통합', '47': '경북', '48': '경남', '50': '제주', '51': '강원', '52': '전북',
+}
+
+export function regionFromLegalDong(code: string): string {
+  return LEGAL_DONG_REGIONS[code.slice(0, 2)] ?? ''
+}

@@ -1,27 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FestivalItem } from './tourApi'
-import { createFestivalClassifier, filterEligibleFestivals } from './festivals'
+import { item, type FestivalItem } from './sources/types'
+import { createFestivalClassifier, filterEligibleFestivals, orderFestivals, withoutShown } from './festivals'
+import { mergeEvents } from './merge'
 
 const SAT = '20261128'
 const SUN = '20261129'
 
 function fest(contentid: string, start: string, end: string): FestivalItem {
-  return {
-    addr1: '',
-    addr2: '',
-    areacode: '1',
-    contentid,
-    contenttypeid: '15',
-    eventstartdate: start,
-    eventenddate: end,
-    firstimage: '',
-    firstimage2: '',
-    mapx: '',
-    mapy: '',
-    sigungucode: '',
-    tel: '',
-    title: contentid,
-  }
+  return item({
+    contentid, title: contentid, sources: ['tour'], areacode: '서울', eventstartdate: start, eventenddate: end,
+  })
 }
 
 const ids = (items: FestivalItem[]) => items.map((it) => it.contentid)
@@ -148,4 +136,66 @@ describe('first-page festival sections', () => {
     expect(ids(sections.weekendVisitItems)).toEqual(['next'])
     expect(sections.weekend).toEqual({ saturday: '20261205', sunday: '20261206' })
   })
+})
+
+describe('year-end boundary (Thu Dec 31, 2026)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00+09:00') })
+  })
+
+  const countdown = fest('countdown', '20261231', '20270101')
+  const sunrise = fest('sunrise', '20270101', '20270101')
+  const newYear = fest('new-year', '20270103', '20270110')
+  const later = fest('later', '20270104', '20270110')
+
+  it('classifies events and the weekend across the year change', () => {
+    const sections = createFestivalClassifier()([countdown, sunrise, newYear, later])
+    expect(ids(sections.ongoing)).toEqual(['countdown'])
+    expect(ids(sections.thisWeekend)).toEqual(['sunrise', 'new-year'])
+    expect(ids(sections.upcoming)).toEqual(['later'])
+    expect(sections.weekend).toEqual({ saturday: '20270102', sunday: '20270103' })
+    expect(ids(sections.weekendVisitItems)).toEqual(['new-year'])
+  })
+})
+
+describe('order and weekend visits over the whole list', () => {
+  const many = (prefix: string, count: number, start: string) =>
+    Array.from({ length: count }, (_, i) => fest(`${prefix}${String(i).padStart(3, '0')}`, start, '20261231'))
+
+  it('reserves first-page places for upcoming events and loses none', () => {
+    const items = [...many('on', 80, '20261101'), ...many('up', 30, '20261205')]
+    const ordered = orderFestivals(items, SAT, 50)
+    const first = ordered.slice(0, 50)
+    expect(first.filter(it => it.eventstartdate <= SAT)).toHaveLength(30)
+    expect(first.filter(it => it.eventstartdate > SAT)).toHaveLength(20)
+    expect(new Set(ids(ordered)).size).toBe(110)
+  })
+
+  it('fills the first page with upcoming events when few are ongoing', () => {
+    const ordered = orderFestivals([...many('on', 5, '20261101'), ...many('up', 60, '20261205')], SAT, 50)
+    expect(ordered.slice(0, 50).filter(it => it.eventstartdate > SAT)).toHaveLength(45)
+  })
+
+  it('puts festivals before performances', () => {
+    const show = { ...fest('show', '20260101', '20261231'), kind: 'performance' as const }
+    expect(ids(orderFestivals([show, fest('fair', '20261120', '20261231')], SAT, 50))).toEqual(['fair', 'show'])
+  })
+
+  it('counts every visit beyond the first page but sends at most 100', () => {
+    vi.useFakeTimers({ now: new Date('2026-11-28T00:00:00+09:00') })
+    const all = many('v', 130, '20261101')
+    const sections = createFestivalClassifier()(all.slice(0, 50), all)
+    expect(sections.weekendVisitItems).toHaveLength(100)
+    expect(sections.weekendVisitCount).toBe(130)
+  })
+})
+
+it('recognizes a shown event that returns under the ID of another source', () => {
+  const same = { title: '등불축제', areacode: '6', sigungucode: '해운대구', eventstartdate: '20261224', eventenddate: '20261231' }
+  const local = item({ ...same, contentid: 'fstvl-a', sources: ['fstvl'] })
+  const merged = mergeEvents([local, item({ ...same, contentid: 'tour-1', sources: ['tour'] })])
+  const other = item({ contentid: 'tour-2', title: '다른 축제', sources: ['tour'] })
+  expect(merged.map(it => it.contentid)).toEqual(['tour-1'])
+  expect(withoutShown([local], [...merged, other])).toEqual([other])
+  expect(withoutShown(merged, [local, other])).toEqual([other])
 })

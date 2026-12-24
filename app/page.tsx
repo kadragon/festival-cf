@@ -1,7 +1,8 @@
 import { Suspense } from 'react'
-import { fetchFestivalList } from '@/lib/tourApi'
+import { fetchFestivals, festivalPage } from '@/lib/tourApi'
 import { createFestivalClassifier } from '@/lib/festivals'
 import FestivalGrid from '@/components/FestivalGrid'
+import SourceNotice from '@/components/SourceNotice'
 import AreaFilter from '@/components/AreaFilter'
 import CardSkeleton from '@/components/CardSkeleton'
 
@@ -14,9 +15,9 @@ async function FestivalSection({ area }: { area: string }) {
 
   let result
   try {
-    result = await fetchFestivalList(area)
+    result = await fetchFestivals(area)
   } catch (err) {
-    console.warn('[FestivalSection]', err instanceof Error ? err.name : 'Request failed')
+    console.warn('[FestivalSection]', err instanceof Error ? err.message : 'Request failed')
     return (
       <div role="alert" className="py-16 text-center">
         <p className="mb-4 font-serif text-lg">행사 목록을 불러오지 못했습니다.</p>
@@ -27,19 +28,27 @@ async function FestivalSection({ area }: { area: string }) {
     )
   }
 
-  const { ongoing, thisWeekend, upcoming, weekendVisitItems, weekend } = classify(result.items)
+  const { items, hasMore } = festivalPage(result.items, 1)
+  const {
+    ongoing, thisWeekend, upcoming, weekendVisitItems, weekendVisitCount, weekend,
+  } = classify(items, result.items)
 
   return (
-    <FestivalGrid
-      key={area}
-      ongoingItems={ongoing}
-      thisWeekendItems={thisWeekend}
-      upcomingItems={upcoming}
-      initialHasMore={result.hasMore}
-      area={area}
-      weekendVisitItems={weekendVisitItems}
-      weekend={weekend}
-    />
+    <div className="flex flex-col">
+      <SourceNotice sources={result.sources} />
+      <FestivalGrid
+        key={area}
+        ongoingItems={ongoing}
+        thisWeekendItems={thisWeekend}
+        upcomingItems={upcoming}
+        initialHasMore={hasMore}
+        initialVersion={result.version}
+        area={area}
+        weekendVisitItems={weekendVisitItems}
+        weekendVisitCount={weekendVisitCount}
+        weekend={weekend}
+      />
+    </div>
   )
 }
 
@@ -70,7 +79,7 @@ export default async function Home({ searchParams }: Props) {
             <br className="hidden sm:block" /> 한 면에 펼쳐 모았습니다.
           </p>
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
-            한국문화정보원 · 문화포털
+            관광 · 축제 · 공연 공공데이터
           </p>
         </div>
       </div>

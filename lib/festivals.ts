@@ -1,5 +1,8 @@
 import { endOfWeekStr, todayStr, weekendRange } from './date'
-import type { FestivalItem } from './tourApi'
+import type { FestivalItem } from './sources/types'
+
+/** Cards sent with the page for the weekend filter. */
+const WEEKEND_LIMIT = 100
 
 interface FestivalTiers {
   ongoing: FestivalItem[]
@@ -25,11 +28,38 @@ export function filterEligibleFestivals(items: FestivalItem[], today: string) {
 }
 
 /**
+ * Festivals before performances, each by start date. The first page keeps up to
+ * two fifths of its places for upcoming events, because the ongoing ones alone
+ * can fill it.
+ */
+export function orderFestivals(items: FestivalItem[], today: string, pageSize: number): FestivalItem[] {
+  const sorted = [...items].sort((a, b) =>
+    Number(a.kind === 'performance') - Number(b.kind === 'performance') ||
+    a.eventstartdate.localeCompare(b.eventstartdate) || a.contentid.localeCompare(b.contentid))
+  const ongoing = sorted.filter(it => it.eventstartdate <= today)
+  const upcoming = sorted.filter(it => it.eventstartdate > today)
+  const reserved = Math.min(upcoming.length, Math.floor(pageSize * 0.4))
+  const lead = [...ongoing.slice(0, pageSize - reserved), ...upcoming.slice(0, pageSize)].slice(0, pageSize)
+  const first = new Set(lead)
+  return [...lead, ...sorted.filter(it => !first.has(it))]
+}
+
+/**
+ * Drop incoming events already shown. When a source comes or goes, one event can
+ * return under another source's ID, so the merged IDs count as well.
+ */
+export function withoutShown(shown: FestivalItem[], incoming: FestivalItem[]): FestivalItem[] {
+  const ids = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
+  const seen = new Set(shown.flatMap(ids))
+  return incoming.filter(it => !ids(it).some(id => seen.has(id)))
+}
+
+/**
  * Festivals whose [eventstartdate, eventenddate] overlaps the visit window
  * [from, to] (YYYYMMDD) — this weekend's Saturday and Sunday, with `from`
  * raised to today once Saturday has passed. Items with a missing/invalid date
  * or start > end are skipped; duplicates are dropped by contentid (first
- * wins). Pure filter over already-fetched items — makes no API calls.
+ * wins).
  */
 function filterWeekendVisit(
   items: FestivalItem[],
@@ -49,7 +79,6 @@ function filterWeekendVisit(
   return result
 }
 
-// KCISA returns current and future events together in start-date order.
 function splitFestivalTiers(items: FestivalItem[], today: string, weekend: string): FestivalTiers {
   const eligible = filterEligibleFestivals(items, today)
   const ongoing = eligible.filter(it => it.eventstartdate <= today)
@@ -67,14 +96,17 @@ export function createFestivalClassifier() {
   const today = todayStr()
   const weekEnd = endOfWeekStr()
 
-  return (items: FestivalItem[]) => {
+  // `items` is the first page. The visit list draws on `all` of the region's events.
+  return (items: FestivalItem[], all: FestivalItem[] = items) => {
     const tiers = splitFestivalTiers(items, today, weekEnd)
     const weekend = weekendRange()
     const from = weekend.saturday > today ? weekend.saturday : today
+    const visits = filterWeekendVisit(all, from, weekend.sunday)
     return {
       ...tiers,
       weekend,
-      weekendVisitItems: filterWeekendVisit(items, from, weekend.sunday),
+      weekendVisitItems: visits.slice(0, WEEKEND_LIMIT),
+      weekendVisitCount: visits.length,
     }
   }
 }

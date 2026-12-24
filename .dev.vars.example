@@ -1,6 +1,8 @@
 NEXTJS_ENV=development
 DATA_GO_KR_APIKEY=your_url_encoded_api_key_here
-# Proxy for Cloudflare Workers (foreign egress blocked by data.go.kr).
-# Both proxy variables must be set together. A direct key enables fallback on timeout or HTTP 5xx.
+# KOPIS performances stay off until this key is set.
+# KOPIS_API_KEY=your_kopis_service_key
+# Proxy for apis.data.go.kr (KCISA and TourAPI).
+# Both proxy variables must be set together. A direct key enables fallback on timeout, HTTP 5xx or a route the proxy does not allow.
 # OPEN_DATA_API_PROXY_URL=https://your-proxy.run.app
 # OPEN_DATA_X_API_KEY=your_proxy_x_api_key

@@ -7,7 +7,7 @@
 - Node.js 20+ (`node --version`)
 - pnpm (`pnpm --version`)
 - Cloudflare account + Wrangler auth (`wrangler whoami`)
-- Service key activated for [KCISA dataset 15138937](https://www.data.go.kr/data/15138937/openapi.do)
+- data.go.kr service key with the subscriptions listed under *Source setup*
 
 ### Setup
 
@@ -61,14 +61,27 @@ Production env vars → Cloudflare dashboard → Settings → Variables and Secr
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `DATA_GO_KR_APIKEY` | Yes (direct mode) | KCISA service key (URL-encoded) |
-| `OPEN_DATA_API_PROXY_URL` | Together with key | Proxy origin without a dataset path |
+| `DATA_GO_KR_APIKEY` | Yes | data.go.kr service key (URL-encoded) for the standard datasets and direct access |
+| `KOPIS_API_KEY` | No | KOPIS service key. Performances from KOPIS are off without it |
+| `OPEN_DATA_API_PROXY_URL` | Together with key | Proxy origin for KCISA and TourAPI, without a dataset path |
 | `OPEN_DATA_X_API_KEY` | Together with URL | Proxy auth header |
 
 `OPEN_DATA_API_PROXY_URL` and `OPEN_DATA_X_API_KEY` must both be set or neither.
-Both transports use `/B553457/cultureinfo/area2` and `/B553457/cultureinfo/detail2`. Each request times out after five seconds. With both modes configured, a proxy timeout or HTTP 5xx triggers one direct attempt. Direct egress may be restricted on Workers. Check both paths separately if the list fails.
 
-Smoke test: open `/api/festivals?area=서울` and use a returned `contentid` in `/festivals/<contentid>`. An empty list is valid. A provider failure returns HTTP 502 from the route and a retry link on the home page.
+KCISA and TourAPI use the proxy first and direct access after a timeout, HTTP 5xx or HTTP 404. The standard datasets and KOPIS are always called directly.
+
+### Source setup
+
+The site works with any subset. A source that is not ready shows as `error` or `disabled` in `sources` of `/api/festivals`.
+
+1. **TourAPI**: subscribe the key to [15101578](https://www.data.go.kr/data/15101578/openapi.do). Allow `/B551011/KorService2/` in opendata-proxy (`DirectPrefixes` in `internal/services/registry.go`) and subscribe the proxy's key too. The proxy covers production if direct access fails there.
+2. **Standard datasets**: subscribe `DATA_GO_KR_APIKEY` to [15013104](https://www.data.go.kr/data/15013104/standard.do) and [15013106](https://www.data.go.kr/data/15013106/standard.do). Approval is automatic.
+3. **KOPIS**: apply for a key at [kopis.or.kr](https://www.kopis.or.kr/por/cs/openapi/openApiInfo.do) and add it as the `KOPIS_API_KEY` secret.
+4. **KCISA** needs nothing. Its list ends on 2027-02-12. Have at least TourAPI running before that day, or the list will hold only the remaining sources.
+
+A failed source is retried after 10 minutes, so wait that long after a change.
+
+Smoke test: open `/api/festivals?area=서울`, check that every configured source is `ok` or `empty`, and open one `contentid` of each prefix at `/festivals/<contentid>`. The list returns HTTP 502 and the home page shows a retry link only when no source has data.
 
 ## Failure Modes
 
@@ -76,7 +89,9 @@ Smoke test: open `/api/festivals?area=서울` and use a returned `contentid` in 
 |---------|-------------|-----|
 | `DATA_GO_KR_APIKEY not configured` | Missing env var | Check `.dev.vars` or CF dashboard |
 | Both proxy vars must be set together | One of the pair missing | Set both or remove both |
-| Invalid KCISA XML | Gateway error or unsupported JSON option | Omit `_type=json` and check for XML resultCode `00` |
+| `TourAPI HTTP 403 reason 30`, `… standard data HTTP 403 reason 30` | Key not registered for that dataset | Apply for the dataset on data.go.kr (see *Source setup*). 20 is access denied, 22 the daily limit, 31 an expired key |
+| `KOPIS result 02` | KOPIS key unknown or expired | Renew the key. It lapses after 1 year, or 3 months without use |
+| `… stopped at the page limit` | More rows than the adapter reads | Raise `MAX_PAGES` within the subrequest limit |
 | TypeScript errors in `cloudflare-env.d.ts` | Missing CF type gen | Run `pnpm cf-typegen` |
 | Build fails with "not supported in Workers" | Node-only API used | Check CF Workers compat |
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  daysAgoStr,
+  daysFromNowStr,
   endOfWeekStr,
   festivalStatus,
   todayStr,
@@ -25,11 +25,11 @@ describe('KST date helpers at Saturday 00:00 KST (2026-11-28)', () => {
     expect(todayStr()).toBe('20261128')
   })
 
-  it('daysAgoStr counts back from the KST date', () => {
+  it('daysFromNowStr counts from the KST date', () => {
     freezeKst(2026, 11, 28, 0, 0)
-    expect(daysAgoStr(0)).toBe('20261128')
-    expect(daysAgoStr(1)).toBe('20261127')
-    expect(daysAgoStr(28)).toBe('20261031')
+    expect(daysFromNowStr(0)).toBe('20261128')
+    expect(daysFromNowStr(-1)).toBe('20261127')
+    expect(daysFromNowStr(-28)).toBe('20261031')
   })
 
   it('endOfWeekStr is the coming Sunday', () => {
@@ -93,6 +93,6 @@ describe('KST 00:00-09:00 boundary (UTC date lags KST by a day)', () => {
   it('crosses month and year boundaries', () => {
     freezeKst(2026, 12, 28, 0, 0)
     expect(weekendRange()).toEqual({ saturday: '20270102', sunday: '20270103' })
-    expect(daysAgoStr(28)).toBe('20261130')
+    expect(daysFromNowStr(-28)).toBe('20261130')
   })
 })

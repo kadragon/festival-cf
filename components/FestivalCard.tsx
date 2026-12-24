@@ -17,6 +17,7 @@ const accentByStatus = {
 
 export default function FestivalCard({ item }: Props) {
   const status = festivalStatus(item.eventstartdate, item.eventenddate)
+  const badgeBelow = Boolean(item.firstimage) && item.imageWhole
   const location = item.addr1?.split(' ').slice(0, 2).join(' ') ?? ''
 
   return (
@@ -26,7 +27,18 @@ export default function FestivalCard({ item }: Props) {
     >
       {/* Ticket — image stub */}
       <div className="relative aspect-[4/3] overflow-hidden rounded-t-[4px]">
-        {item.firstimage ? (
+        {item.firstimage && item.imageWhole ? (
+          // The licence forbids changes, so nothing may crop or cover this image.
+          <div className="absolute inset-3">
+            <Image
+              src={item.firstimage}
+              alt={item.title}
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+              className="object-contain"
+            />
+          </div>
+        ) : item.firstimage ? (
           <>
             <Image
               src={item.firstimage}
@@ -42,9 +54,11 @@ export default function FestivalCard({ item }: Props) {
             <span className="font-display text-3xl text-ink/15">축제</span>
           </div>
         )}
-        <div className="absolute right-2.5 top-2.5">
-          <DateBadge status={status} />
-        </div>
+        {!badgeBelow && (
+          <div className="absolute right-2.5 top-2.5">
+            <DateBadge status={status} />
+          </div>
+        )}
         {/* status accent rail */}
         <span className={`absolute left-0 top-0 h-full w-1.5 ${accentByStatus[status]}`} />
       </div>
@@ -63,6 +77,7 @@ export default function FestivalCard({ item }: Props) {
 
       {/* Info stub */}
       <div className="p-4 pt-5">
+        {badgeBelow && <DateBadge status={status} className="mb-3" />}
         <h3 className="mb-3 line-clamp-2 font-serif text-[15px] font-bold leading-snug text-ink transition-colors group-hover:text-vermilion">
           {item.title}
         </h3>
