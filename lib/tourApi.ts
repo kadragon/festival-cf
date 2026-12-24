@@ -17,14 +17,14 @@ export { SOURCES, type FestivalDetail, type FestivalItem, type SourceId } from '
 
 const HOUR = 3_600_000
 
-// KTO's ordinary usage type does not allow storing responses on a server, so
-// TourAPI rows stay in Worker memory. See docs/design/multi-source-events.md.
-const REGISTRY: Record<SourceId, { adapter: SourceAdapter; ttl: number; persist: boolean }> = {
-  tour: { adapter: tour, ttl: HOUR / 2, persist: false },
-  fstvl: { adapter: fstvl, ttl: 12 * HOUR, persist: true },
-  kcisa: { adapter: kcisa, ttl: HOUR / 2, persist: true },
-  kopis: { adapter: kopis, ttl: 6 * HOUR, persist: true },
-  event: { adapter: event, ttl: 12 * HOUR, persist: true },
+// TourAPI may be stored because its application has the system type "서버구축".
+// See docs/design/multi-source-events.md.
+const REGISTRY: Record<SourceId, { adapter: SourceAdapter; ttl: number }> = {
+  tour: { adapter: tour, ttl: 6 * HOUR },
+  fstvl: { adapter: fstvl, ttl: 12 * HOUR },
+  kcisa: { adapter: kcisa, ttl: HOUR / 2 },
+  kopis: { adapter: kopis, ttl: 6 * HOUR },
+  event: { adapter: event, ttl: 12 * HOUR },
 }
 
 const PAGE_SIZE = 50
@@ -32,8 +32,8 @@ const PAGE_SIZE = 50
 const kcisaClosed = () => todayStr() >= KCISA_END
 
 const load = (id: SourceId) => {
-  const { adapter, ttl, persist } = REGISTRY[id]
-  return loadSource(id, { ttl, persist, collect: adapter.collect })
+  const { adapter, ttl } = REGISTRY[id]
+  return loadSource(id, { ttl, collect: adapter.collect })
 }
 
 /** Changes when an event moves, so the client knows that its page offsets no longer fit. */

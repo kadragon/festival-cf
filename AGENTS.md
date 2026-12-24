@@ -38,7 +38,6 @@ Next.js 16 (App Router) + Cloudflare Workers app — Korean festival and perform
 ## Working with Existing Code
 
 - `lib/tourApi.ts` merges the sources; `lib/sources/transport.ts` reads env in both runtimes (CF `getCloudflareContext` + `process.env`)
-- TourAPI responses must not be written to KV or the Next.js data cache unless KTO approves storage (`docs/design/multi-source-events.md`)
 - `components/` are server components by default — check for `"use client"` before assuming browser context
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `postcss.config.mjs` + CSS `@import`
 - `pnpm preview` builds + runs Workers runtime locally on `http://localhost:8787`

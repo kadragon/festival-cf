@@ -66,7 +66,7 @@ describe('TourAPI', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('combines the common and intro operations without storing them', async () => {
+  it('combines the common and intro operations and caches them briefly', async () => {
     fetchMock.mockImplementation(async url => tourJson({ item: [String(url).includes('detailCommon2')
       ? { ...tourRow, eventstartdate: undefined, eventenddate: undefined, overview: '첫 줄<br>둘째 &amp; 줄',
           homepage: '<a href="https://festival.example/?a=1" target="_blank">홈</a>' }
@@ -77,7 +77,7 @@ describe('TourAPI', () => {
       homepage: 'https://festival.example/?a=1', price: '무료', playtime: '18:00~22:00', age: '전 연령', organizer: '해운대구',
       eventstartdate: '20261128', eventenddate: '20270110',
     })
-    for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ cache: 'no-store' })
+    for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ next: { revalidate: 300 } })
   })
 
   it('does not show a place that is not a festival', async () => {

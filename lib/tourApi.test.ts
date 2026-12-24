@@ -170,7 +170,16 @@ describe('fetchFestivalDetail', () => {
   })
 })
 
-it('keeps TourAPI rows out of KV', async () => {
-  await (await api()).fetchFestivals('')
-  expect([...store.keys()].sort()).toEqual(['event', 'fstvl', 'kcisa', 'kopis'].map(id => `event-snapshot/v1/${id}`))
+it('shares one TourAPI collection between isolates for six hours', async () => {
+  const listCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('searchFestival2')).length
+  const collectedAt = async () =>
+    (await (await api()).fetchFestivals('')).sources.find(it => it.id === 'tour')?.collectedAt
+  const start = Date.now()
+  const first = await collectedAt()
+  vi.setSystemTime(start + 6 * 3_600_000 - 1)
+  expect(await collectedAt()).toBe(first)
+  expect(listCalls()).toBe(1)
+  vi.setSystemTime(start + 6 * 3_600_000)
+  await collectedAt()
+  expect(listCalls()).toBe(2)
 })

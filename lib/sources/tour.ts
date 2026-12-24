@@ -81,8 +81,8 @@ export const tour: SourceAdapter = {
   async detail(contentId) {
     if (!/^\d+$/.test(contentId)) return null
     const [common, intro] = await Promise.all([
-      request('detailCommon2', { contentId }, 'live'),
-      request('detailIntro2', { contentId, contentTypeId: FESTIVAL_TYPE }, 'live'),
+      request('detailCommon2', { contentId }, 'detail'),
+      request('detailIntro2', { contentId, contentTypeId: FESTIVAL_TYPE }, 'detail'),
     ])
     const [row, info] = [common.rows[0], intro.rows[0]]
     // TourAPI also has places and restaurants under other content types.

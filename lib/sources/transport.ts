@@ -38,12 +38,12 @@ export async function readEnv(): Promise<SourceEnv> {
 
 /**
  * `detail` responses go through the Next.js data cache, which persists in KV.
- * `collect` has its own snapshot, and `live` is for a source that forbids storage.
+ * `collect` has its own snapshot.
  */
-export type RequestMode = 'collect' | 'detail' | 'live'
+export type RequestMode = 'collect' | 'detail'
 
 // A 1,000-row page takes longer than a single record.
-const TIMEOUTS = { collect: 10_000, detail: 5000, live: 5000 }
+const TIMEOUTS = { collect: 10_000, detail: 5000 }
 
 function cachePolicy(mode: RequestMode): RequestInit {
   return mode === 'detail' ? { next: { revalidate: 300 } } : { cache: 'no-store' }

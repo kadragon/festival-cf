@@ -74,7 +74,7 @@ KCISA and TourAPI use the proxy first and direct access after a timeout, HTTP 5x
 
 The site works with any subset. A source that is not ready shows as `error` or `disabled` in `sources` of `/api/festivals`.
 
-1. **TourAPI**: subscribe the key to [15101578](https://www.data.go.kr/data/15101578/openapi.do). Allow `/B551011/KorService2/` in opendata-proxy (`DirectPrefixes` in `internal/services/registry.go`) and subscribe the proxy's key too. The proxy covers production if direct access fails there.
+1. **TourAPI**: subscribe the key to [15101578](https://www.data.go.kr/data/15101578/openapi.do) with the system type "서버구축", because the Worker stores the responses in KV. Allow `/B551011/KorService2/` in opendata-proxy (`DirectPrefixes` in `internal/services/registry.go`) and subscribe the proxy's key too. The proxy covers production if direct access fails there.
 2. **Standard datasets**: subscribe `DATA_GO_KR_APIKEY` to [15013104](https://www.data.go.kr/data/15013104/standard.do) and [15013106](https://www.data.go.kr/data/15013106/standard.do). Approval is automatic.
 3. **KOPIS**: apply for a key at [kopis.or.kr](https://www.kopis.or.kr/por/cs/openapi/openApiInfo.do) and add it as the `KOPIS_API_KEY` secret.
 4. **KCISA** needs nothing. Its list ends on 2027-02-12. Have at least TourAPI running before that day, or the list will hold only the remaining sources.

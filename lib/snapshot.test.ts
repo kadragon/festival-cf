@@ -19,10 +19,10 @@ const rows = (id: string): CollectResult => ({
 const collect = vi.fn<() => Promise<CollectResult>>()
 
 // A fresh module has empty memory, like a new Worker isolate.
-async function load(persist = true) {
+async function load() {
   vi.resetModules()
   const { loadSource } = await import('./snapshot')
-  return loadSource('fstvl', { ttl: HOUR, persist, collect })
+  return loadSource('fstvl', { ttl: HOUR, collect })
 }
 
 beforeEach(() => {
@@ -30,8 +30,6 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   store.clear()
   pending.length = 0
-  kv.get.mockClear()
-  kv.put.mockClear()
   collect.mockReset()
 })
 afterEach(() => {
@@ -93,7 +91,7 @@ it('collects once for requests that arrive during the first collection', async (
   collect.mockReturnValue(new Promise(resolve => { finish = resolve }))
   vi.resetModules()
   const { loadSource } = await import('./snapshot')
-  const options = { ttl: HOUR, persist: true, collect }
+  const options = { ttl: HOUR, collect }
   const first = loadSource('fstvl', options)
   await vi.advanceTimersByTimeAsync(500)
   const second = loadSource('fstvl', options)
@@ -138,13 +136,6 @@ it('reports a source without a key as disabled and stores nothing', async () => 
   })
   expect(await load()).toMatchObject({ state: 'disabled', items: [] })
   expect(store.size).toBe(0)
-})
-
-it('never writes a source that forbids storage', async () => {
-  collect.mockResolvedValue(rows('a'))
-  expect(await load(false)).toMatchObject({ state: 'ok' })
-  expect(kv.put).not.toHaveBeenCalled()
-  expect(kv.get).not.toHaveBeenCalled()
 })
 
 it('still serves events when KV fails', async () => {
