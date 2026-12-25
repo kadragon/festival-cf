@@ -163,6 +163,7 @@ const sections = () => [...host.querySelectorAll('section')].map(it => [
   ...[...it.querySelectorAll('a')].map(card =>
     `${card.querySelector('h3')?.textContent} ${card.textContent?.match(/진행중|예정|종료/)?.[0]}`),
 ])
+const reloadLink = () => host.querySelector('[role=status] a')?.getAttribute('href')
 const count = () => host.querySelector('h2 + span')?.textContent
 
 it('moves every event on to the tier and the badge of the new day', async () => {
@@ -219,5 +220,24 @@ it('asks for a new list instead of showing the past weekend when a new week star
   await wait()
   expect(weekendButton().textContent).toContain('12.05(토)–12.06(일)')
   expect(cards()).toEqual([])
-  expect(host.querySelector('[role=status] a')?.getAttribute('href')).toBe('/?area=%EC%84%9C%EC%9A%B8')
+  expect(reloadLink()).toBe('/?area=%EC%84%9C%EC%9A%B8')
+})
+
+it('asks for a new list when a new week starts and every event has ended', async () => {
+  const wait = await stayOpen('2026-11-29T23:59:00+09:00', '2026-11-30T00:00:00+09:00', {
+    ended: ['20261128', '20261129'],
+  })
+  await act(async () => weekendButton().click())
+  await wait()
+  expect(reloadLink()).toBeTruthy()
+})
+
+it('asks for a new list when the events open on Sunday are not on the page', async () => {
+  const dates = Object.fromEntries(Array.from({ length: 120 }, (_, i): [string, [string, string]] =>
+    [`e${i}`, ['20261127', i < 100 ? '20261128' : '20261129']]))
+  const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', dates)
+  await act(async () => weekendButton().click())
+  expect(reloadLink()).toBeUndefined()
+  await wait()
+  expect(reloadLink()).toBeTruthy()
 })

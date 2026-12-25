@@ -167,12 +167,16 @@ function FestivalList({
   }, [loadMore, weekendOnly])
 
   const extraItems = stillOpen(loadedItems, today)
+  // The page holds no events of a later weekend, and on Sunday those it holds may all have ended.
+  const visitsOutdated = weekend.sunday !== sections.weekend.sunday ||
+    (weekendVisitCount > 0 && weekendVisitItems.length === 0)
   const allSources = shownSources([...sources, ...laterSources])
   // The weekend list holds only the first page load, so a source that arrived later still needs a reload there.
   const notice = <SourceNotice sources={weekendOnly ? sources : allSources} />
   const credits = <SourceCredits sources={allSources} />
 
   if (
+    !(weekendOnly && visitsOutdated) &&
     ongoing.length === 0 &&
     thisWeekend.length === 0 &&
     upcoming.length === 0 &&
@@ -214,9 +218,9 @@ function FestivalList({
           </button>
         </div>
 
-        {weekendOnly && weekend.sunday !== sections.weekend.sunday ? (
+        {weekendOnly && visitsOutdated ? (
           <div role="status" className="py-16 text-center">
-            <p className="mb-4 font-serif text-lg">새로운 주가 시작되었습니다. 이번 주말 행사를 보려면 목록을 새로 받아 주세요.</p>
+            <p className="mb-4 font-serif text-lg">날짜가 바뀌었습니다. 이번 주말 행사를 보려면 목록을 새로 받아 주세요.</p>
             <a className="text-vermilion underline" href={area ? `/?area=${encodeURIComponent(area)}` : '/'}>
               새 목록 받기
             </a>
