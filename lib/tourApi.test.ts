@@ -135,6 +135,28 @@ describe('fetchFestivals', () => {
     expect((await (await api()).fetchFestivals('')).version).not.toBe(version)
   })
 
+  it.each<[string, Partial<SourceItem>, boolean]>([
+    ['the title', { title: '고친 제목' }, true],
+    ['the address', { addr1: '부산 해운대구' }, true],
+    ['the start date', { eventstartdate: '20261223' }, true],
+    ['the end date', { eventenddate: '20261230' }, true],
+    ['the image', { firstimage: 'https://example.com/new.jpg' }, true],
+    ['the image licence', { imageWhole: true }, true],
+    ['the phone number, which no card shows', { tel: '051-000-0000' }, false],
+  ])('judges by what a card shows when a source corrects %s', async (_, correction, changes) => {
+    for (const key of Object.keys(routes)) routes[key] = down
+    const row = item({
+      contentid: 'tour-1', title: '제목', sources: ['tour'], addr1: '부산 남구', areacode: '부산',
+      eventstartdate: '20261224', eventenddate: '20261231', firstimage: 'https://example.com/old.jpg',
+    })
+    storeSnapshot('tour', [row])
+    const before = await (await api()).fetchFestivals('')
+    storeSnapshot('tour', [{ ...row, ...correction }])
+    const after = await (await api()).fetchFestivals('')
+    expect(after.items).toEqual([{ ...row, ...correction }])
+    expect(after.version !== before.version).toBe(changes)
+  })
+
   it('filters by region and ignores an unknown one', async () => {
     const { fetchFestivals } = await api()
     expect((await fetchFestivals('부산')).items.map(it => it.contentid)).toEqual(['tour-2612918'])

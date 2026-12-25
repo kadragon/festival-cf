@@ -42,9 +42,15 @@ const load = (id: SourceId) => {
   return loadSource(id, { ttl, collect: adapter.collect })
 }
 
-/** Changes when an event moves, so the client knows that its page offsets no longer fit. */
+/**
+ * Changes when an event moves, so the client knows that its page offsets no
+ * longer fit, or when a field that FestivalCard shows is corrected, so it knows
+ * that its loaded cards are out of date.
+ */
 function listVersion(items: FestivalItem[]): string {
-  return createHash('sha256').update(items.map(it => it.contentid).join()).digest('hex').slice(0, 12)
+  const cards = items.map(it =>
+    [it.contentid, it.title, it.addr1, it.eventstartdate, it.eventenddate, it.firstimage, it.imageWhole])
+  return createHash('sha256').update(JSON.stringify(cards)).digest('hex').slice(0, 12)
 }
 
 // Standard data rows carry their detail, which the list does not need.
