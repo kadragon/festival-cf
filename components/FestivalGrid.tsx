@@ -71,8 +71,10 @@ function CardSection({ tone, title, label, items, count = items.length, intro, e
 interface ListProps extends Props {
   weekendOnly: boolean
   onWeekendToggle: () => void
-  /** Told the version of the list that the latest page was cut from. */
-  onFeedVersion: (version: string) => void
+  /** Counts the grids shown for this region. */
+  run: number
+  /** Called when a page of this run came from another list than the first page. */
+  onListChange: (run: number) => void
 }
 
 /**
@@ -84,11 +86,13 @@ export default function FestivalGrid(props: Props) {
   const [weekendOnly, setWeekendOnly] = useState(false)
   const { sections, initialVersion: version } = props
   const [first, setFirst] = useState({ sections, version, run: 0 })
-  const [feedVersion, setFeedVersion] = useState(version)
+  // The latest run that read pages of more than one list.
+  const [mixedRun, setMixedRun] = useState(-1)
+  // An answer to an earlier run can arrive late and must not replace a later one.
+  const onListChange = useCallback((run: number) => setMixedRun((latest) => Math.max(latest, run)), [])
   if (first.sections !== sections) {
-    const same = first.version === version && feedVersion === version
+    const same = first.version === version && mixedRun !== first.run
     setFirst({ sections, version, run: same ? first.run : first.run + 1 })
-    setFeedVersion(version)
   }
   return (
     <FestivalList
@@ -96,7 +100,8 @@ export default function FestivalGrid(props: Props) {
       {...props}
       weekendOnly={weekendOnly}
       onWeekendToggle={() => setWeekendOnly((v) => !v)}
-      onFeedVersion={setFeedVersion}
+      run={first.run}
+      onListChange={onListChange}
     />
   )
 }
@@ -109,7 +114,8 @@ function FestivalList({
   area,
   weekendOnly,
   onWeekendToggle,
-  onFeedVersion,
+  run,
+  onListChange,
 }: ListProps) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
@@ -128,7 +134,7 @@ function FestivalList({
     setLoading(true)
     try {
       const step = await feed.next()
-      onFeedVersion(feed.version)
+      if (feed.version !== initialVersion) onListChange(run)
       if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
       setLaterSources((prev) => [...prev, ...step.sources])
       setHasMore(step.hasMore)
@@ -139,7 +145,7 @@ function FestivalList({
     } finally {
       setLoading(false)
     }
-  }, [loading, hasMore, feed, onFeedVersion])
+  }, [loading, hasMore, feed, initialVersion, run, onListChange])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
