@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { Black_Han_Sans, Noto_Serif_KR, Space_Mono } from 'next/font/google'
 import { connection } from 'next/server'
-import { formatDate, todayStr } from '@/lib/date'
+import HeaderDate from '@/components/HeaderDate'
+import { todayStr } from '@/lib/date'
 import './globals.css'
 
 const blackHanSans = Black_Han_Sans({
@@ -51,7 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </span>
               </a>
               <span className="font-mono text-[11px] tracking-tight text-ink-soft">
-                {formatDate(todayStr())}
+                <HeaderDate requestDate={todayStr()} />
               </span>
             </div>
           </div>
