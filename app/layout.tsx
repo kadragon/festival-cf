@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { Black_Han_Sans, Noto_Serif_KR, Space_Mono } from 'next/font/google'
+import { connection } from 'next/server'
+import { formatDate, todayStr } from '@/lib/date'
 import './globals.css'
 
 const blackHanSans = Black_Han_Sans({
@@ -28,12 +30,9 @@ export const metadata: Metadata = {
   description: '오늘 전국에서 열리는 축제와 행사를 신문처럼 펼쳐 봅니다',
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  // Asia/Seoul calendar day — UTC-based date would show yesterday between
-  // 00:00–08:59 KST. en-CA yields YYYY-MM-DD; reformat to the gazette's dot style.
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' })
-    .format(new Date())
-    .replace(/-/g, '.')
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Next.js would render the 404 page at build time and keep that date.
+  await connection()
 
   return (
     <html lang="ko">
@@ -52,7 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </span>
               </a>
               <span className="font-mono text-[11px] tracking-tight text-ink-soft">
-                {today}
+                {formatDate(todayStr())}
               </span>
             </div>
           </div>
