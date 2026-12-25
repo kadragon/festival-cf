@@ -10,6 +10,14 @@ interface FestivalTiers {
   upcoming: FestivalItem[]
 }
 
+/** What the home page shows before any scrolling. */
+export interface FestivalSections extends FestivalTiers {
+  weekend: { saturday: string; sunday: string }
+  weekendVisitItems: FestivalItem[]
+  /** Every event open this weekend, including those beyond weekendVisitItems. */
+  weekendVisitCount: number
+}
+
 function isValidYmd(s: string): boolean {
   if (!/^\d{8}$/.test(s)) return false
   const y = Number(s.slice(0, 4))
@@ -68,7 +76,7 @@ export function createFestivalClassifier() {
   // The visit list draws on `all` of the region's events. Both lists come from
   // fetchFestivals, which has already left out invalid dates, ended events and
   // repeated IDs.
-  return (firstPage: FestivalItem[], all: FestivalItem[]) => {
+  return (firstPage: FestivalItem[], all: FestivalItem[]): FestivalSections => {
     const tiers = splitFestivalTiers(firstPage, today, tierWeekend)
     const weekend = weekendRange()
     // Once Saturday has passed, an event must still be open today.

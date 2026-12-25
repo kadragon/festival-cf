@@ -28,23 +28,15 @@ async function FestivalSection({ area }: { area: string }) {
   }
 
   const { items, hasMore } = festivalPage(result.items, 1)
-  const {
-    ongoing, thisWeekend, upcoming, weekendVisitItems, weekendVisitCount, weekend,
-  } = classify(items, result.items)
 
   return (
     <FestivalGrid
       key={area}
-      ongoingItems={ongoing}
-      thisWeekendItems={thisWeekend}
-      upcomingItems={upcoming}
+      sections={classify(items, result.items)}
       initialHasMore={hasMore}
       initialVersion={result.version}
       sources={result.sources}
       area={area}
-      weekendVisitItems={weekendVisitItems}
-      weekendVisitCount={weekendVisitCount}
-      weekend={weekend}
     />
   )
 }

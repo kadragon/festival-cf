@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { type FestivalItem, type SourceStatus } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
 import { createFestivalFeed, shownSources } from '@/lib/festivalFeed'
+import type { FestivalSections } from '@/lib/festivals'
 import { cn } from '@/lib/cn'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
@@ -11,19 +12,13 @@ import SourceCredits from './SourceCredits'
 import SourceNotice from './SourceNotice'
 
 interface Props {
-  ongoingItems: FestivalItem[]
-  thisWeekendItems: FestivalItem[]
-  weekendVisitItems: FestivalItem[]
-  /** Every event open this weekend, including those beyond weekendVisitItems. */
-  weekendVisitCount: number
-  upcomingItems: FestivalItem[]
+  sections: FestivalSections
   initialHasMore: boolean
   /** Identifies the list that the first page was cut from. */
   initialVersion: string
   /** The state of every source on the first page. */
   sources: SourceStatus[]
   area: string
-  weekend: { saturday: string; sunday: string }
 }
 
 const GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
@@ -74,16 +69,11 @@ function CardSection({ tone, title, label, items, count = items.length, intro, e
 }
 
 export default function FestivalGrid({
-  ongoingItems,
-  thisWeekendItems,
-  weekendVisitItems,
-  weekendVisitCount,
-  upcomingItems,
+  sections: { ongoing, thisWeekend, upcoming, weekend, weekendVisitItems, weekendVisitCount },
   initialHasMore,
   initialVersion,
   sources,
   area,
-  weekend,
 }: Props) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
@@ -93,7 +83,7 @@ export default function FestivalGrid({
   const [loadFailed, setLoadFailed] = useState(false)
   const [weekendOnly, setWeekendOnly] = useState(false)
   const [feed] = useState(() => createFestivalFeed({
-    area, items: [...ongoingItems, ...thisWeekendItems, ...upcomingItems], version: initialVersion,
+    area, items: [...ongoing, ...thisWeekend, ...upcoming], version: initialVersion,
   }))
   const sentinelRef = useRef<HTMLDivElement>(null)
 
@@ -134,9 +124,9 @@ export default function FestivalGrid({
   const credits = <SourceCredits sources={allSources} />
 
   if (
-    ongoingItems.length === 0 &&
-    thisWeekendItems.length === 0 &&
-    upcomingItems.length === 0 &&
+    ongoing.length === 0 &&
+    thisWeekend.length === 0 &&
+    upcoming.length === 0 &&
     weekendVisitItems.length === 0 &&
     extraItems.length === 0 &&
     !hasMore &&
@@ -196,9 +186,9 @@ export default function FestivalGrid({
           />
         ) : (
           <>
-            <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoingItems} />
-            <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekendItems} />
-            <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcomingItems} />
+            <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoing} />
+            <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekend} />
+            <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcoming} />
             <CardSection tone="more" title="더 많은 소식" label="More" items={extraItems} />
 
             {loading && (
