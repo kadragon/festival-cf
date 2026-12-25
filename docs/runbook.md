@@ -91,7 +91,7 @@ Smoke test: open `/api/festivals?area=서울`, check that every configured sourc
 | Both proxy vars must be set together | One of the pair missing | Set both or remove both |
 | `TourAPI HTTP 403 reason 30`, `… standard data HTTP 403 reason 30` | Key not registered for that dataset | Apply for the dataset on data.go.kr (see *Source setup*). 20 is access denied, 22 the daily limit, 31 an expired key |
 | `KOPIS result 02` | KOPIS key unknown or expired | Renew the key. It lapses after 1 year, or 3 months without use |
-| `… stopped at the page limit` | More rows than the adapter reads | Raise `MAX_PAGES` within the subrequest limit |
+| `… stopped at the page limit`, and the home page says that events of a source are missing | More rows than the adapter reads | Raise `MAX_PAGES` within the subrequest limit |
 | TypeScript errors in `cloudflare-env.d.ts` | Missing CF type gen | Run `pnpm cf-typegen` |
 | Build fails with "not supported in Workers" | Node-only API used | Check CF Workers compat |
 
