@@ -1,5 +1,6 @@
 import type { SourceStatus } from './snapshot'
 import type { FestivalItem, SourceId } from './sources/types'
+import type { FestivalListPage } from './tourApi'
 
 // Servers can briefly disagree on the list, so ask the reader before restarting again.
 const MAX_RESTARTS = 3
@@ -61,9 +62,7 @@ export function createFestivalFeed({ area, items: first, version: firstVersion }
       if (area) params.set('area', area)
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as {
-        items?: FestivalItem[]; sources?: SourceStatus[]; hasMore?: boolean; version?: string
-      }
+      const data = (await res.json()) as Partial<FestivalListPage>
       const items = (data.items ?? []).filter(isNew)
       const sources = data.sources ?? []
       if (data.version === version) {
