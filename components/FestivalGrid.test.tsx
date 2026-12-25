@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SourceStatus } from '@/lib/snapshot'
 import { item, type FestivalItem } from '@/lib/sources/types'
 import FestivalGrid from './FestivalGrid'
+
+beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-11-28T12:00:00+09:00') }) })
+afterEach(() => { vi.useRealTimers() })
 
 const fest = (title: string): FestivalItem => item({
   contentid: title, title, sources: ['tour'], eventstartdate: '20261128', eventenddate: '20261129',
@@ -15,12 +18,14 @@ const TOUR: SourceStatus = { id: 'tour', state: 'ok', collectedAt: '2026-11-28T0
 const markup = (tiers: Tiers, sources = [TOUR]) => renderToStaticMarkup(
   <FestivalGrid
     sections={{
+      today: '20261128',
       ongoing: (tiers.ongoing ?? []).map(fest),
       thisWeekend: (tiers.thisWeekend ?? []).map(fest),
       upcoming: (tiers.upcoming ?? []).map(fest),
       weekend: { saturday: '20261128', sunday: '20261129' },
       weekendVisitItems: [],
       weekendVisitCount: 0,
+      sundayVisitCount: 0,
     }}
     initialHasMore={false}
     initialVersion="v1"

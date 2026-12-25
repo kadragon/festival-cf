@@ -12,10 +12,14 @@ interface FestivalTiers {
 
 /** What the home page shows before any scrolling. */
 export interface FestivalSections extends FestivalTiers {
+  /** The KST day that the tiers were cut for. */
+  today: string
   weekend: { saturday: string; sunday: string }
   weekendVisitItems: FestivalItem[]
   /** Every event open this weekend, including those beyond weekendVisitItems. */
   weekendVisitCount: number
+  /** How many of those are still open on Sunday. */
+  sundayVisitCount: number
 }
 
 function isValidYmd(s: string): boolean {
@@ -84,9 +88,32 @@ export function createFestivalClassifier() {
     const visits = all.filter(it => it.eventstartdate <= weekend.sunday && it.eventenddate >= from)
     return {
       ...tiers,
+      today,
       weekend,
       weekendVisitItems: visits.slice(0, WEEKEND_LIMIT),
       weekendVisitCount: visits.length,
+      sundayVisitCount: visits.filter(it => it.eventenddate >= weekend.sunday).length,
     }
+  }
+}
+
+export const stillOpen = (items: FestivalItem[], today: string) => items.filter(it => it.eventenddate >= today)
+
+/**
+ * The sections of a page that stayed open until `today`. Returns no visits once
+ * the week has changed, because the page holds only those of its own weekend.
+ */
+export function sectionsOn(sections: FestivalSections, today: string): FestivalSections {
+  if (today === sections.today) return sections
+  const { ongoing, thisWeekend, upcoming, weekendVisitItems, weekendVisitCount, sundayVisitCount } = sections
+  const weekend = weekendRange(today)
+  const sameWeekend = weekend.sunday === sections.weekend.sunday
+  return {
+    ...splitFestivalTiers(stillOpen([...ongoing, ...thisWeekend, ...upcoming], today), today, weekend),
+    today,
+    weekend,
+    weekendVisitItems: sameWeekend ? stillOpen(weekendVisitItems, today) : [],
+    weekendVisitCount: !sameWeekend ? 0 : today === weekend.sunday ? sundayVisitCount : weekendVisitCount,
+    sundayVisitCount: sameWeekend ? sundayVisitCount : 0,
   }
 }

@@ -30,6 +30,7 @@ lib/
   festivalFeed.ts      # Browser side: further pages, list changes, repeated events
   areaCodes.ts         # Area code → label mapping
   date.ts              # Date formatting helpers
+  useToday.ts          # Browser side: the current KST day, one timer for every reader
   cn.ts                # clsx + tailwind-merge utility
 public/                # Static assets
 ```

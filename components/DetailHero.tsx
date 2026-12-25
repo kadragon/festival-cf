@@ -1,10 +1,9 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowLeft, MapPin, Calendar } from 'lucide-react'
-import { formatDate } from '@/lib/date'
-import DateBadge from './DateBadge'
+import { formatDate, todayStr } from '@/lib/date'
+import EventStatusBadge from './EventStatusBadge'
 import { type FestivalDetail } from '@/lib/tourApi'
-import { festivalStatus } from '@/lib/date'
 
 interface Props {
   common: FestivalDetail
@@ -13,7 +12,6 @@ interface Props {
 export default function DetailHero({ common }: Props) {
   const start = common.eventstartdate
   const end = common.eventenddate
-  const status = start && end ? festivalStatus(start, end) : null
 
   return (
     <div className="relative h-72 w-full overflow-hidden border-b-[3px] border-double border-ink md:h-80 lg:h-[26rem]">
@@ -46,7 +44,7 @@ export default function DetailHero({ common }: Props) {
 
       {/* Title area */}
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-7xl px-4 pb-6">
-        {status && <DateBadge status={status} className="mb-3" />}
+        {start && end && <EventStatusBadge start={start} end={end} requestDate={todayStr()} className="mb-3" />}
         <h1 className="mb-3 font-display text-3xl leading-[1.02] tracking-tight text-paper md:text-5xl lg:text-6xl">
           {common.title}
         </h1>

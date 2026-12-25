@@ -7,6 +7,8 @@ import DateBadge from './DateBadge'
 
 interface Props {
   item: FestivalItem
+  /** The KST day that the status is judged against. */
+  today: string
 }
 
 const accentByStatus = {
@@ -15,8 +17,8 @@ const accentByStatus = {
   ended: 'bg-ink-soft',
 }
 
-export default function FestivalCard({ item }: Props) {
-  const status = festivalStatus(item.eventstartdate, item.eventenddate)
+export default function FestivalCard({ item, today }: Props) {
+  const status = festivalStatus(item.eventstartdate, item.eventenddate, today)
   const badgeBelow = Boolean(item.firstimage) && item.imageWhole
   const location = item.addr1?.split(' ').slice(0, 2).join(' ') ?? ''
 
