@@ -5,8 +5,8 @@ import SourceNotice from './SourceNotice'
 
 const NOON = '2026-12-24T03:00:00.000Z'
 
-const notice = (state: SourceStatus['state'], collectedAt: string | null) =>
-  renderToStaticMarkup(<SourceNotice sources={[{ id: 'kopis', state, collectedAt, truncated: false }]} />)
+const notice = (state: SourceStatus['state'], collectedAt: string | null, truncated = false) =>
+  renderToStaticMarkup(<SourceNotice sources={[{ id: 'kopis', state, collectedAt, truncated }]} />)
 
 it.each([
   ['is loading', 'pending', null, '정보를 받는 중입니다'],
@@ -18,4 +18,8 @@ it.each([
 
 it('says nothing about a source that is up to date', () => {
   expect(notice('ok', NOON)).toBe('')
+})
+
+it('says that a source may have more events than the page lists', () => {
+  expect(notice('ok', NOON, true)).toContain('행사가 많아 일부가 빠졌을 수 있습니다')
 })

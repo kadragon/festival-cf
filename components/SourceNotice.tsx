@@ -10,7 +10,8 @@ interface Props {
 export default function SourceNotice({ sources }: Props) {
   const stale = sources.filter(it => it.state === 'stale')
   const missing = sources.filter(it => it.state === 'error' || it.state === 'pending')
-  if (!stale.length && !missing.length) return null
+  const cut = sources.filter(it => it.truncated)
+  if (!stale.length && !missing.length && !cut.length) return null
 
   return (
     <div role="status" className="mb-8 border-l-4 border-marigold bg-card px-4 py-3 font-serif text-sm leading-relaxed text-ink-soft">
@@ -25,6 +26,9 @@ export default function SourceNotice({ sources }: Props) {
             ? '정보를 받는 중입니다. 잠시 후 새로고침해 주세요.'
             : '정보를 불러오지 못해 일부 행사가 빠졌을 수 있습니다.'}
         </p>
+      ))}
+      {cut.map(it => (
+        <p key={it.id}>{SOURCES[it.id].name}: 행사가 많아 일부가 빠졌을 수 있습니다.</p>
       ))}
     </div>
   )

@@ -68,20 +68,61 @@ function CardSection({ tone, title, label, items, count = items.length, intro, e
   )
 }
 
-export default function FestivalGrid({
+interface ListProps extends Props {
+  weekendOnly: boolean
+  onWeekendToggle: () => void
+  /** Counts the grids shown for this region. */
+  run: number
+  /** Called when a page of this run came from another list than the first page. */
+  onListChange: (run: number) => void
+}
+
+/**
+ * Pressing the chosen region again brings a new first page. The loaded events
+ * stay only when every page so far came from that same list. Otherwise they no
+ * longer fit, so the list starts again.
+ */
+export default function FestivalGrid(props: Props) {
+  const [weekendOnly, setWeekendOnly] = useState(false)
+  const { sections, initialVersion: version } = props
+  const [first, setFirst] = useState({ sections, version, run: 0 })
+  // The latest run that read pages of more than one list.
+  const [mixedRun, setMixedRun] = useState(-1)
+  // An answer to an earlier run can arrive late and must not replace a later one.
+  const onListChange = useCallback((run: number) => setMixedRun((latest) => Math.max(latest, run)), [])
+  if (first.sections !== sections) {
+    const same = first.version === version && mixedRun !== first.run
+    setFirst({ sections, version, run: same ? first.run : first.run + 1 })
+  }
+  return (
+    <FestivalList
+      key={first.run}
+      {...props}
+      weekendOnly={weekendOnly}
+      onWeekendToggle={() => setWeekendOnly((v) => !v)}
+      run={first.run}
+      onListChange={onListChange}
+    />
+  )
+}
+
+function FestivalList({
   sections: { ongoing, thisWeekend, upcoming, weekend, weekendVisitItems, weekendVisitCount },
   initialHasMore,
   initialVersion,
   sources,
   area,
-}: Props) {
+  weekendOnly,
+  onWeekendToggle,
+  run,
+  onListChange,
+}: ListProps) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
   const [laterSources, setLaterSources] = useState<SourceStatus[]>([])
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [weekendOnly, setWeekendOnly] = useState(false)
   const [feed] = useState(() => createFestivalFeed({
     area, items: [...ongoing, ...thisWeekend, ...upcoming], version: initialVersion,
   }))
@@ -93,6 +134,7 @@ export default function FestivalGrid({
     setLoading(true)
     try {
       const step = await feed.next()
+      if (feed.version !== initialVersion) onListChange(run)
       if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
       setLaterSources((prev) => [...prev, ...step.sources])
       setHasMore(step.hasMore)
@@ -103,7 +145,7 @@ export default function FestivalGrid({
     } finally {
       setLoading(false)
     }
-  }, [loading, hasMore, feed])
+  }, [loading, hasMore, feed, initialVersion, run, onListChange])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
@@ -154,7 +196,7 @@ export default function FestivalGrid({
           <button
             type="button"
             aria-pressed={weekendOnly}
-            onClick={() => setWeekendOnly((v) => !v)}
+            onClick={onWeekendToggle}
             className={`border-2 px-3.5 py-1 font-mono text-[12px] font-bold tracking-wide transition-all duration-200 ${
               weekendOnly
                 ? 'border-ink bg-ink text-paper shadow-[2px_2px_0_var(--color-vermilion)]'

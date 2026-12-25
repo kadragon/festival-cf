@@ -57,6 +57,8 @@ export function createFestivalFeed({ area, items: first, version: firstVersion }
   }
 
   return {
+    /** Identifies the list that the latest page was cut from. */
+    get version() { return version },
     async next(): Promise<FeedStep> {
       const params = new URLSearchParams({ page: String(page) })
       if (area) params.set('area', area)
