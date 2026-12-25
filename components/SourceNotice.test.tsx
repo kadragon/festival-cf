@@ -20,6 +20,6 @@ it('says nothing about a source that is up to date', () => {
   expect(notice('ok', NOON)).toBe('')
 })
 
-it('says that a source has more events than the page lists', () => {
-  expect(notice('ok', NOON, true)).toContain('행사가 많아 일부가 빠졌습니다')
+it('says that a source may have more events than the page lists', () => {
+  expect(notice('ok', NOON, true)).toContain('행사가 많아 일부가 빠졌을 수 있습니다')
 })

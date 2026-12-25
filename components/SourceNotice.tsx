@@ -28,7 +28,7 @@ export default function SourceNotice({ sources }: Props) {
         </p>
       ))}
       {cut.map(it => (
-        <p key={it.id}>{SOURCES[it.id].name}: 행사가 많아 일부가 빠졌습니다.</p>
+        <p key={it.id}>{SOURCES[it.id].name}: 행사가 많아 일부가 빠졌을 수 있습니다.</p>
       ))}
     </div>
   )
