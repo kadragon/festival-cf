@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createFestivalFeed } from './festivalFeed'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFestivalFeed, shownSources } from './festivalFeed'
 import { mergeEvents } from './merge'
 import type { SourceStatus } from './snapshot'
 import { item, type FestivalItem } from './sources/types'
@@ -90,4 +90,29 @@ it('names a source that arrives with a later page', async () => {
   const feed = feedOf([fest('tour-1')])
   answer([fest('kopis-PF1', { sources: ['kopis'] })], 'v2', true, [kopis])
   expect((await feed.next()).sources).toEqual([kopis])
+})
+
+describe('shownSources', () => {
+  const status = (id: SourceStatus['id'], state: SourceStatus['state'], collectedAt: string | null = null): SourceStatus =>
+    ({ id, state, collectedAt, truncated: false })
+  const [NOON, SIX] = ['2026-12-24T03:00:00.000Z', '2026-12-24T09:00:00.000Z']
+
+  it('names each source once, in the order of the first page', () => {
+    expect(shownSources([
+      status('tour', 'ok', NOON), status('kopis', 'pending'), status('event', 'error'),
+      status('tour', 'ok', SIX), status('kopis', 'ok', SIX),
+    ])).toEqual([status('tour', 'ok', NOON), status('kopis', 'ok', SIX), status('event', 'error')])
+  })
+
+  it('follows a source until its events arrive', () => {
+    const [pending, error] = [status('kopis', 'pending'), status('kopis', 'error')]
+    expect(shownSources([pending, pending])).toEqual([pending])
+    expect(shownSources([pending, error])).toEqual([error])
+    expect(shownSources([pending, status('kopis', 'ok', NOON), status('kopis', 'ok', SIX)])).toEqual([status('kopis', 'ok', NOON)])
+  })
+
+  it('keeps the state of old rows, which stay on the page', () => {
+    const stale = status('kopis', 'stale', NOON)
+    expect(shownSources([stale, status('kopis', 'ok', SIX)])).toEqual([stale])
+  })
 })

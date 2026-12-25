@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { fetchFestivals, festivalPage } from '@/lib/tourApi'
+import { fetchFestivals, festivalPage, type FestivalListPage } from '@/lib/tourApi'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { items, sources, version } = await fetchFestivals(searchParams.get('area') ?? '')
-    return NextResponse.json({ ...festivalPage(items, page), sources, version })
+    return NextResponse.json<FestivalListPage>({ ...festivalPage(items, page), sources, version })
   } catch (err) {
     console.warn('[festivals]', err instanceof Error ? err.message : 'Request failed')
     return NextResponse.json({ error: '행사 목록을 불러오지 못했습니다.' }, { status: 502 })

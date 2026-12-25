@@ -14,16 +14,18 @@ const TOUR: SourceStatus = { id: 'tour', state: 'ok', collectedAt: '2026-11-28T0
 
 const markup = (tiers: Tiers, sources = [TOUR]) => renderToStaticMarkup(
   <FestivalGrid
-    ongoingItems={(tiers.ongoing ?? []).map(fest)}
-    thisWeekendItems={(tiers.thisWeekend ?? []).map(fest)}
-    upcomingItems={(tiers.upcoming ?? []).map(fest)}
-    weekendVisitItems={[]}
-    weekendVisitCount={0}
+    sections={{
+      ongoing: (tiers.ongoing ?? []).map(fest),
+      thisWeekend: (tiers.thisWeekend ?? []).map(fest),
+      upcoming: (tiers.upcoming ?? []).map(fest),
+      weekend: { saturday: '20261128', sunday: '20261129' },
+      weekendVisitItems: [],
+      weekendVisitCount: 0,
+    }}
     initialHasMore={false}
     initialVersion="v1"
     sources={sources}
     area=""
-    weekend={{ saturday: '20261128', sunday: '20261129' }}
   />)
 
 function render(tiers: Tiers) {

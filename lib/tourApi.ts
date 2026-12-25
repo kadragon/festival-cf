@@ -71,6 +71,15 @@ export async function fetchFestivals(area: string) {
   return { items: ordered, sources, version: listVersion(ordered) }
 }
 
+/** The answer of GET /api/festivals, which the festival feed reads in the browser. */
+export interface FestivalListPage {
+  items: FestivalItem[]
+  hasMore: boolean
+  sources: SourceStatus[]
+  /** Identifies the list that the page was cut from. */
+  version: string
+}
+
 export function festivalPage<T>(items: T[], page: number) {
   return { items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), hasMore: items.length > page * PAGE_SIZE }
 }
