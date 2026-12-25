@@ -32,9 +32,6 @@ export function shownSources(statuses: SourceStatus[]): SourceStatus[] {
   return [...shown.values()]
 }
 
-/** The sources with collected events, each once. */
-export const creditedSources = (statuses: SourceStatus[]) => shownSources(statuses).filter(it => it.collectedAt)
-
 const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
 
 /**

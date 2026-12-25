@@ -86,7 +86,7 @@ export default function FestivalGrid({
   weekend,
 }: Props) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
-  // The state of every source on the later pages.
+  // The states of the sources on the later pages, in the order they arrived.
   const [laterSources, setLaterSources] = useState<SourceStatus[]>([])
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
@@ -104,7 +104,7 @@ export default function FestivalGrid({
     try {
       const step = await feed.next()
       if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
-      setLaterSources((prev) => shownSources([...prev, ...step.sources]))
+      setLaterSources((prev) => [...prev, ...step.sources])
       setHasMore(step.hasMore)
       setLoadFailed(step.paused)
     } catch (err) {
@@ -128,7 +128,7 @@ export default function FestivalGrid({
     return () => observer.disconnect()
   }, [loadMore, weekendOnly])
 
-  const allSources = [...sources, ...laterSources]
+  const allSources = shownSources([...sources, ...laterSources])
   // The weekend list holds only the first page load, so a source that arrived later still needs a reload there.
   const notice = <SourceNotice sources={weekendOnly ? sources : allSources} />
   const credits = <SourceCredits sources={allSources} />
