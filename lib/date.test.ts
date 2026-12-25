@@ -38,9 +38,9 @@ describe('KST date helpers at Saturday 00:00 KST (2026-11-28)', () => {
 
   it('festivalStatus judges against the KST date', () => {
     freezeKst(2026, 11, 28, 0, 0)
-    expect(festivalStatus('20261128', '20261128')).toBe('ongoing')
-    expect(festivalStatus('20261129', '20261130')).toBe('upcoming')
-    expect(festivalStatus('20261120', '20261127')).toBe('ended')
+    expect(festivalStatus('20261128', '20261128', todayStr())).toBe('ongoing')
+    expect(festivalStatus('20261129', '20261130', todayStr())).toBe('upcoming')
+    expect(festivalStatus('20261120', '20261127', todayStr())).toBe('ended')
   })
 })
 

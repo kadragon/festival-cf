@@ -26,9 +26,9 @@ export function daysFromNowStr(days: number): string {
   return toYmd(addDays(kstWallClockAsUtc(), days))
 }
 
-/** Saturday and Sunday of the current Mon-Sun week in KST, as YYYYMMDD. */
-export function weekendRange(): { saturday: string; sunday: string } {
-  const d = kstWallClockAsUtc()
+/** Saturday and Sunday of the Mon-Sun week that holds `today`, as YYYYMMDD. */
+export function weekendRange(today = todayStr()): { saturday: string; sunday: string } {
+  const d = new Date(`${today.slice(0, 4)}-${today.slice(4, 6)}-${today.slice(6, 8)}`)
   const sunday = addDays(d, (7 - d.getUTCDay()) % 7)
   return { saturday: toYmd(addDays(sunday, -1)), sunday: toYmd(sunday) }
 }
@@ -50,8 +50,7 @@ export function formatKstTime(iso: string): string {
   return `${kst.slice(0, 10).replace(/-/g, '.')} ${kst.slice(11, 16)}`
 }
 
-export function festivalStatus(start: string, end: string): 'ongoing' | 'upcoming' | 'ended' {
-  const today = todayStr()
+export function festivalStatus(start: string, end: string, today: string): 'ongoing' | 'upcoming' | 'ended' {
   if (end < today) return 'ended'
   if (start <= today) return 'ongoing'
   return 'upcoming'

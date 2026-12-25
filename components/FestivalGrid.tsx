@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { type FestivalItem, type SourceStatus } from '@/lib/tourApi'
 import { formatMonthDay } from '@/lib/date'
 import { createFestivalFeed, shownSources } from '@/lib/festivalFeed'
-import type { FestivalSections } from '@/lib/festivals'
+import { sectionsOn, stillOpen, type FestivalSections } from '@/lib/festivals'
+import { useToday } from '@/lib/useToday'
 import { cn } from '@/lib/cn'
 import FestivalCard from './FestivalCard'
 import CardSkeleton from './CardSkeleton'
@@ -36,6 +37,7 @@ interface CardSectionProps {
   /** English label at the end of the heading. */
   label?: string
   items: FestivalItem[]
+  today: string
   /** Shown instead of the number of cards. */
   count?: number
   intro?: ReactNode
@@ -43,7 +45,7 @@ interface CardSectionProps {
   empty?: ReactNode
 }
 
-function CardSection({ tone, title, label, items, count = items.length, intro, empty }: CardSectionProps) {
+function CardSection({ tone, title, label, items, today, count = items.length, intro, empty }: CardSectionProps) {
   if (!items.length && !empty) return null
   const { rule, dot, text } = TONES[tone]
   return (
@@ -60,7 +62,7 @@ function CardSection({ tone, title, label, items, count = items.length, intro, e
       {items.length > 0 ? (
         <div className={GRID}>
           {items.map((item) => (
-            <FestivalCard key={item.contentid} item={item} />
+            <FestivalCard key={item.contentid} item={item} today={today} />
           ))}
         </div>
       ) : empty}
@@ -107,7 +109,7 @@ export default function FestivalGrid(props: Props) {
 }
 
 function FestivalList({
-  sections: { ongoing, thisWeekend, upcoming, weekend, weekendVisitItems, weekendVisitCount },
+  sections,
   initialHasMore,
   initialVersion,
   sources,
@@ -117,14 +119,18 @@ function FestivalList({
   run,
   onListChange,
 }: ListProps) {
-  const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
+  const today = useToday(sections.today)
+  const {
+    ongoing, thisWeekend, upcoming, weekend, weekendVisitItems, weekendVisitCount,
+  } = useMemo(() => sectionsOn(sections, today), [sections, today])
+  const [loadedItems, setLoadedItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
   const [laterSources, setLaterSources] = useState<SourceStatus[]>([])
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [feed] = useState(() => createFestivalFeed({
-    area, items: [...ongoing, ...thisWeekend, ...upcoming], version: initialVersion,
+    area, items: [...sections.ongoing, ...sections.thisWeekend, ...sections.upcoming], version: initialVersion,
   }))
   const sentinelRef = useRef<HTMLDivElement>(null)
 
@@ -135,7 +141,7 @@ function FestivalList({
     try {
       const step = await feed.next()
       if (feed.version !== initialVersion) onListChange(run)
-      if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
+      if (step.items.length) setLoadedItems((prev) => [...prev, ...step.items])
       setLaterSources((prev) => [...prev, ...step.sources])
       setHasMore(step.hasMore)
       setLoadFailed(step.paused)
@@ -160,6 +166,7 @@ function FestivalList({
     return () => observer.disconnect()
   }, [loadMore, weekendOnly])
 
+  const extraItems = stillOpen(loadedItems, today)
   const allSources = shownSources([...sources, ...laterSources])
   // The weekend list holds only the first page load, so a source that arrived later still needs a reload there.
   const notice = <SourceNotice sources={weekendOnly ? sources : allSources} />
@@ -207,8 +214,16 @@ function FestivalList({
           </button>
         </div>
 
-        {weekendOnly ? (
+        {weekendOnly && weekend.sunday !== sections.weekend.sunday ? (
+          <div role="status" className="py-16 text-center">
+            <p className="mb-4 font-serif text-lg">새로운 주가 시작되었습니다. 이번 주말 행사를 보려면 목록을 새로 받아 주세요.</p>
+            <a className="text-vermilion underline" href={area ? `/?area=${encodeURIComponent(area)}` : '/'}>
+              새 목록 받기
+            </a>
+          </div>
+        ) : weekendOnly ? (
           <CardSection
+            today={today}
             tone="weekend"
             title="이번 주말 방문 가능"
             items={weekendVisitItems}
@@ -228,10 +243,10 @@ function FestivalList({
           />
         ) : (
           <>
-            <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoing} />
-            <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekend} />
-            <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcoming} />
-            <CardSection tone="more" title="더 많은 소식" label="More" items={extraItems} />
+            <CardSection tone="ongoing" title="지금 진행중" label="Now Open" items={ongoing} today={today} />
+            <CardSection tone="weekend" title="이번 주말 시작" label="This Weekend" items={thisWeekend} today={today} />
+            <CardSection tone="upcoming" title="다가오는 축제" label="Coming Soon" items={upcoming} today={today} />
+            <CardSection tone="more" title="더 많은 소식" label="More" items={extraItems} today={today} />
 
             {loading && (
               <div className={GRID}>
