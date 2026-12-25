@@ -50,8 +50,8 @@ const open = (version: string, titles: string[], hasMore: boolean) => act(async 
     area=""
   />))
 
-async function scroll(version: string, titles: string[]) {
-  fetchMock.mockResolvedValueOnce(Response.json({ items: titles.map(fest), sources: [], version, hasMore: false }))
+async function scroll(version: string, titles: string[], hasMore = false) {
+  fetchMock.mockResolvedValueOnce(Response.json({ items: titles.map(fest), sources: [], version, hasMore }))
   await act(async () => reachEnd())
 }
 
@@ -76,11 +76,28 @@ it('reads on when a list that fitted on one page has grown', async () => {
   expect(cards()).toEqual(['a', 'b', 'c'])
 })
 
+it('reads on when the first list returns after a shorter one', async () => {
+  await open('v1', ['a'], true)
+  await scroll('v2', [])
+  await scroll('v2', ['a'])
+  await open('v1', ['a'], true)
+  await scroll('v1', ['b'])
+  expect(cards()).toEqual(['a', 'b'])
+})
+
 it('keeps the scrolled events when the list is the same', async () => {
   await open('v1', ['a'], true)
   await scroll('v1', ['b'])
   await open('v1', ['a'], true)
   expect(cards()).toEqual(['a', 'b'])
+})
+
+it('shows an event once when the new first page holds one that was loaded by scrolling', async () => {
+  await open('v1', ['a', 'b'], true)
+  await scroll('v2', ['c'])
+  await open('v2', ['c', 'a'], true)
+  await scroll('v2', ['b'])
+  expect(cards()).toEqual(['c', 'a', 'b'])
 })
 
 it('keeps the weekend filter when the list changed', async () => {

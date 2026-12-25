@@ -71,20 +71,32 @@ function CardSection({ tone, title, label, items, count = items.length, intro, e
 interface ListProps extends Props {
   weekendOnly: boolean
   onWeekendToggle: () => void
+  /** Told the version of the list that the latest page was cut from. */
+  onFeedVersion: (version: string) => void
 }
 
 /**
- * Pressing the chosen region again can bring the first page of a changed list.
- * What was loaded from the old list then no longer fits, so the list starts again.
+ * Pressing the chosen region again brings a new first page. The loaded events
+ * stay only when every page so far came from that same list. Otherwise they no
+ * longer fit, so the list starts again.
  */
 export default function FestivalGrid(props: Props) {
   const [weekendOnly, setWeekendOnly] = useState(false)
+  const { sections, initialVersion: version } = props
+  const [first, setFirst] = useState({ sections, version, run: 0 })
+  const [feedVersion, setFeedVersion] = useState(version)
+  if (first.sections !== sections) {
+    const same = first.version === version && feedVersion === version
+    setFirst({ sections, version, run: same ? first.run : first.run + 1 })
+    setFeedVersion(version)
+  }
   return (
     <FestivalList
-      key={props.initialVersion}
+      key={first.run}
       {...props}
       weekendOnly={weekendOnly}
       onWeekendToggle={() => setWeekendOnly((v) => !v)}
+      onFeedVersion={setFeedVersion}
     />
   )
 }
@@ -97,6 +109,7 @@ function FestivalList({
   area,
   weekendOnly,
   onWeekendToggle,
+  onFeedVersion,
 }: ListProps) {
   const [extraItems, setExtraItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
@@ -115,6 +128,7 @@ function FestivalList({
     setLoading(true)
     try {
       const step = await feed.next()
+      onFeedVersion(feed.version)
       if (step.items.length) setExtraItems((prev) => [...prev, ...step.items])
       setLaterSources((prev) => [...prev, ...step.sources])
       setHasMore(step.hasMore)
@@ -125,7 +139,7 @@ function FestivalList({
     } finally {
       setLoading(false)
     }
-  }, [loading, hasMore, feed])
+  }, [loading, hasMore, feed, onFeedVersion])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
