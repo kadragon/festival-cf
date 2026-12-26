@@ -33,9 +33,9 @@ export default function FestivalCard({ item, today, lead }: Props) {
   if (lead) {
     return (
       <Link href={href} className="lead">
-        <EventImage item={item} sizes="(max-width: 760px) 82vw, 560px" />
+        <EventImage item={item} sizes="(max-width: 760px) min(70vw, 264px), 360px" />
         <h2>{item.title}</h2>
-        <p>{status}{place && ` · ${place}`} · {period}</p>
+        <p>{status}{place && ` · ${place}`} · <span className="whitespace-nowrap">{period}</span></p>
       </Link>
     )
   }

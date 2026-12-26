@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
-import { fetchFestivals, festivalPage } from '@/lib/tourApi'
-import { filterParams, readFilters, schedule } from '@/lib/festivals'
+import { fetchFestivals } from '@/lib/tourApi'
+import { filterParams, groupPage, readFilters, schedule } from '@/lib/festivals'
 import { todayStr } from '@/lib/date'
 import FestivalGrid from '@/components/FestivalGrid'
 import CardSkeleton from '@/components/CardSkeleton'
@@ -27,11 +27,11 @@ async function FestivalSection({ query }: { query: URLSearchParams }) {
 
   const { items, today, sources, version } = result
   const filters = readFilters(query, today)
-  const { matches, leads, periods } = schedule(items, filters, today)
+  const { groups, leads, periods } = schedule(items, filters, today)
   return (
     <FestivalGrid
       filters={filters}
-      sections={{ ...festivalPage(matches, 1), today, leads, periods }}
+      sections={{ pages: groups.map(group => groupPage(group, 1)), today, leads, periods }}
       initialVersion={version}
       sources={sources}
     />

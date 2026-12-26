@@ -1,26 +1,24 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { type FestivalItem, type SourceStatus } from '@/lib/tourApi'
 import { shortDate, weekendRange } from '@/lib/date'
-import { createFestivalFeed, shownSources } from '@/lib/festivalFeed'
+import { createFestivalFeeds, shownSources } from '@/lib/festivalFeed'
 import {
-  calendar, DATES, filterParams, GROUPS, groupEvents, KINDS, overlaps, type Filters, type schedule,
+  calendar, DATES, filterParams, GROUPS, groupEvents, groupPage, KINDS, overlaps, type Filters, type schedule,
 } from '@/lib/festivals'
 import { useToday } from '@/lib/useToday'
 import AreaFilter from './AreaFilter'
 import FestivalCard from './FestivalCard'
-import CardSkeleton from './CardSkeleton'
 import SourceCredits from './SourceCredits'
 import SourceNotice from './SourceNotice'
 
 interface Props {
   filters: Filters
   sections: Pick<ReturnType<typeof schedule>, 'leads' | 'periods'> & {
-    items: FestivalItem[]
+    pages: ReturnType<typeof groupPage>[]
     today: string
-    hasMore: boolean
   }
   initialVersion: string
   sources: SourceStatus[]
@@ -97,34 +95,12 @@ function FestivalList({
   const [loadedItems, setLoadedItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
   const [laterSources, setLaterSources] = useState<SourceStatus[]>([])
-  const [hasMore, setHasMore] = useState(sections.hasMore)
-  const [loading, setLoading] = useState(false)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [feed] = useState(() => createFestivalFeed({
-    query, items: sections.items, version: initialVersion,
+  const firstItems = sections.pages.flatMap(page => page.items)
+  const [feeds] = useState(() => createFestivalFeeds({
+    query, items: firstItems, version: initialVersion,
   }))
-  const sentinelRef = useRef<HTMLDivElement>(null)
 
-  const loadMore = useCallback(async () => {
-    if (loading || !hasMore) return
-    setLoadFailed(false)
-    setLoading(true)
-    try {
-      const step = await feed.next()
-      if (feed.version !== initialVersion) onListChange(run)
-      if (step.items.length) setLoadedItems((prev) => [...prev, ...step.items])
-      setLaterSources((prev) => [...prev, ...step.sources])
-      setHasMore(step.hasMore)
-      setLoadFailed(step.paused)
-    } catch (err) {
-      setLoadFailed(true)
-      console.warn('[FestivalGrid] loadMore failed:', err)
-    } finally {
-      setLoading(false)
-    }
-  }, [loading, hasMore, feed, initialVersion, run, onListChange])
-
-  const groups = groupEvents([...sections.items, ...loadedItems].filter(it => overlaps(it, summary.range)), today)
+  const groups = groupEvents([...firstItems, ...loadedItems].filter(it => overlaps(it, summary.range)), today)
   const changedDay = sections.today !== today
   const changedWeek = weekendRange(today).sunday !== weekendRange(sections.today).sunday
   const outdated = changedDay && (
@@ -134,18 +110,14 @@ function FestivalList({
   )
   const allSources = shownSources([...sources, ...laterSources])
 
-  useEffect(() => {
-    const sentinel = sentinelRef.current
-    if (!sentinel) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) loadMore()
-      },
-      { rootMargin: '200px' }
-    )
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [loadMore, loadFailed, outdated])
+  async function nextPage(index: number) {
+    const feed = feeds[index]
+    const step = await feed.next()
+    if (feed.version !== initialVersion) onListChange(run)
+    if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
+    setLaterSources(prev => shownSources([...prev, ...step.sources]))
+    return step
+  }
 
   return (
     <div className="wrap results">
@@ -168,15 +140,15 @@ function FestivalList({
             {filters.kind === 'all' ? '축제와 공연' : KINDS[filters.kind]} <b>{summary.total}건</b>
           </p>
           {groups.map((items, index) => items.length > 0 && (
-            <section key={GROUPS[index]}>
-              <div className="group-title">
-                <h2>{GROUPS[index]}</h2><span>{summary.counts[index]}건</span>
-              </div>
-              <div className="event-list">
-                {items.map(item => <FestivalCard key={item.contentid} item={item} today={today} />)}
-              </div>
-            </section>
+            <EventGroup key={GROUPS[index]} title={GROUPS[index]} items={items} today={today}
+              count={summary.counts[index]} initialHasMore={sections.pages[index].hasMore}
+              changedDay={changedDay} next={() => nextPage(index)} />
           ))}
+          {changedDay && summary.counts.some((count, index) => count > groups[index].length) && (
+            <p role="status" className="mb-4 text-center">
+              날짜가 바뀌었습니다. <a className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
+            </p>
+          )}
           {!summary.total && (
             <div className="py-16 text-center">
               <h2>조건에 맞는 행사가 없습니다</h2>
@@ -184,22 +156,76 @@ function FestivalList({
               <a className="chip" href="/?date=all">전국 전체 일정 보기</a>
             </div>
           )}
-          {loading && <CardSkeleton />}
-          {loadFailed ? (
-            <div role="alert" className="py-16 text-center">
-              <p className="mb-4">행사 목록을 더 불러오지 못했습니다.</p>
-              <button type="button" className="text-vermilion underline" onClick={loadMore}>
-                다시 시도하기
-              </button>
-            </div>
-          ) : hasMore && (
-            <div ref={sentinelRef} className="text-center">
-              <button className="chip" onClick={loadMore} disabled={loading}>더 보기</button>
-            </div>
-          )}
         </>
       )}
       <SourceCredits sources={allSources} />
     </div>
+  )
+}
+
+interface GroupProps {
+  title: string
+  items: FestivalItem[]
+  today: string
+  count: number
+  initialHasMore: boolean
+  changedDay: boolean
+  next: ReturnType<typeof createFestivalFeeds>[number]['next']
+}
+
+function EventGroup({ title, items, today, count, initialHasMore, changedDay, next }: GroupProps) {
+  const [hasMore, setHasMore] = useState(initialHasMore)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const focusId = useRef<string | null>(null)
+
+  // Keep keyboard navigation on the first added row, even on the last page.
+  useLayoutEffect(() => {
+    if (!focusId.current || !list.current) return
+    const href = `/festivals/${focusId.current}`
+    const added = [...list.current.querySelectorAll('a')].find(link => link.getAttribute('href') === href)
+    added?.focus()
+    focusId.current = null
+  }, [items])
+
+  async function loadMore(button: HTMLButtonElement) {
+    if (loading) return
+    setLoading(true)
+    try {
+      let step = await next()
+      // A version restart may replay pages the reader has already seen.
+      while (!step.items.length && step.hasMore && !step.paused && button.isConnected) {
+        step = await next()
+      }
+      if (step.items.length && document.activeElement === button) focusId.current = step.items[0].contentid
+      setHasMore(step.hasMore)
+      setFailed(step.paused)
+    } catch (err) {
+      setFailed(true)
+      console.warn('[FestivalGrid] loadMore failed:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <section>
+      <div className="group-title">
+        <h2>{title}</h2><span>{count}건</span>
+      </div>
+      <div ref={list} className="event-list">
+        {items.map(item => <FestivalCard key={item.contentid} item={item} today={today} />)}
+      </div>
+      {hasMore && !changedDay && (
+        <div className="mt-4 text-center" role={failed ? 'alert' : undefined}>
+          {failed && <p className="mb-2">행사 목록을 더 불러오지 못했습니다.</p>}
+          <button className="chip" onClick={event => loadMore(event.currentTarget)}
+            aria-disabled={loading} aria-label={`${title} ${failed ? '다시 시도하기' : '더 보기'}`}>
+            {loading ? '불러오는 중…' : failed ? '다시 시도하기' : '더 보기'}
+          </button>
+        </div>
+      )}
+    </section>
   )
 }

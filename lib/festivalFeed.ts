@@ -1,3 +1,4 @@
+import { GROUPS } from './festivals'
 import type { SourceStatus } from './snapshot'
 import type { FestivalItem, SourceId } from './sources/types'
 import type { FestivalListPage } from './tourApi'
@@ -35,16 +36,16 @@ export function shownSources(statuses: SourceStatus[]): SourceStatus[] {
 
 const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
 
-/**
- * Read the list on from its first page. `next` must not run twice at once. When
- * it throws, the next call asks for the same page again.
- */
-export function createFestivalFeed({ query, items: first, version: firstVersion }: FirstPage) {
+// A correction can move an event between groups. Share IDs but not page offsets.
+export function createFestivalFeeds({ query, items, version }: FirstPage) {
+  const shown = new Set(items.flatMap(eventIds))
+  return GROUPS.map((_, index) => createFestivalFeed(query, index, version, shown))
+}
+
+/** Each group retries the same page after a failed request. */
+function createFestivalFeed(query: string, index: number, version: string, shown: Set<string>) {
   let page = 2
-  let version = firstVersion
   let restarts = 0
-  /** IDs of every event received so far, including the duplicates not shown. */
-  const shown = new Set(first.flatMap(eventIds))
 
   // When a source comes or goes, one event can return under another source's ID,
   // so the merged IDs count as well. Every ID is added to `shown`, because a
@@ -60,7 +61,7 @@ export function createFestivalFeed({ query, items: first, version: firstVersion 
     /** Identifies the list that the latest page was cut from. */
     get version() { return version },
     async next(): Promise<FeedStep> {
-      const params = new URLSearchParams({ page: String(page) })
+      const params = new URLSearchParams({ page: String(page), group: String(index) })
       new URLSearchParams(query).forEach((value, key) => params.set(key, value))
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)

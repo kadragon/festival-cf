@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SourceStatus } from '@/lib/snapshot'
 import { item, type FestivalItem } from '@/lib/sources/types'
-import { readFilters, schedule } from '@/lib/festivals'
+import { groupPage, readFilters, schedule } from '@/lib/festivals'
 import FestivalGrid from './FestivalGrid'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
@@ -21,13 +21,13 @@ const TOUR: SourceStatus = { id: 'tour', state: 'ok', collectedAt: '2026-11-28T0
 const markup = (tiers: Tiers, sources = [TOUR]) => {
   const today = '20261128'
   const filters = readFilters(new URLSearchParams('date=all'), today)
-  const { matches, leads, periods } = schedule([
+  const { groups, leads, periods } = schedule([
     ...(tiers.thisWeekend ?? []).map(fest),
     ...(tiers.ongoing ?? []).map(name => ({ ...fest(name), eventenddate: '20261201' })),
     ...(tiers.upcoming ?? []).map(name => ({ ...fest(name), eventstartdate: '20261129' })),
   ], filters, today)
   return renderToStaticMarkup(
-    <FestivalGrid sections={{ today, items: matches, leads, periods, hasMore: false }}
+    <FestivalGrid sections={{ today, pages: groups.map(group => groupPage(group, 1)), leads, periods }}
       filters={filters} initialVersion="v1" sources={sources} />)
 }
 
@@ -71,9 +71,9 @@ it('keeps whole images clear of cropping and skips the image when absent', () =>
     { ...fest('poster'), firstimage: 'https://tong.visitkorea.or.kr/poster.jpg', imageWhole: true },
     fest('text'),
   ]
-  const { leads, periods } = schedule(items, filters, today)
+  const { groups, leads, periods } = schedule(items, filters, today)
   const html = renderToStaticMarkup(
-    <FestivalGrid sections={{ today, items, leads, periods, hasMore: false }}
+    <FestivalGrid sections={{ today, pages: groups.map(group => groupPage(group, 1)), leads, periods }}
       filters={filters} initialVersion="v1" sources={[]} />)
   expect(html.match(/class="poster whole"/g)).toHaveLength(2)
   expect(html.match(/<img /g)).toHaveLength(2)

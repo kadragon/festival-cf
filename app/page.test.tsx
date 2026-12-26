@@ -5,7 +5,6 @@ import Home from './page'
 
 vi.mock('@/lib/tourApi', () => ({
   fetchFestivals: vi.fn(async () => ({ items: [], sources: [], version: 'v1', today: '20261226' })),
-  festivalPage: () => ({ items: [], hasMore: true }),
 }))
 vi.mock('@/components/AreaFilter', () => ({ default: () => null }))
 vi.mock('@/components/FestivalGrid', () => ({
