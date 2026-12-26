@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check Cloudflare CLI command without credentials
+        run: pnpm cf:deployments --dry-run
+
       - name: Type check
         run: pnpm exec tsc --noEmit
 

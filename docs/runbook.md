@@ -4,9 +4,9 @@
 
 ### Prerequisites
 
-- Node.js 22.x (`node --version`). The pinned Wrangler CLI requires at least 22.19.0.
+- Node.js 22.19.0 or later in the 22.x line (`node --version`)
 - pnpm 11.0.3 (`pnpm --version`), as used in CI
-- Cloudflare account + Wrangler auth (`wrangler whoami`)
+- A Cloudflare account for remote operations. After installation, check CLI access with `pnpm exec cf auth whoami`.
 - data.go.kr service key with the subscriptions listed under *Source setup*
 
 ### Setup
@@ -30,6 +30,8 @@ cp .dev.vars.example .dev.vars
 | `pnpm preview` | Build + Workers runtime preview (port 8787) |
 | `pnpm build` | Next.js production build only |
 | `pnpm build:worker` | OpenNext → Workers bundle (output: `.open-next/`) |
+| `pnpm cf:deployments` | List deployments for `festival` with the pinned Cloudflare CLI. Append `--dry-run` to inspect the request offline. |
+| `pnpm cf-typegen` | Regenerate `CloudflareEnv` from the OpenNext Worker config and local environment |
 | `pnpm test` | Vitest unit tests (`app/**/*.test.tsx`, `components/**/*.test.tsx`, `lib/**/*.test.ts`) |
 | `pnpm run deploy` | Build worker + deploy to Cloudflare |
 
@@ -53,7 +55,12 @@ Run `pnpm test`. Verify changes via `pnpm preview` + manual browser check.
 ### Build Settings (Cloudflare Workers Builds)
 
 - **Build command**: `pnpm run build:worker`
+- **Deploy command**: `npx wrangler deploy` (Workers Builds runs the project dependency)
 - **Node version**: Set `NODE_VERSION=22` in the dashboard. Use Node.js 22.x from 22.19.0 onward.
+
+Use `pnpm exec cf` for account and deployment queries. To inspect the build settings, find the exact `festival` script's ID with `pnpm exec cf workers scripts search --name festival`, then run `pnpm exec cf builds workers get <id>`.
+
+Keep `wrangler.jsonc` as the single Worker configuration. OpenNext uses Wrangler for the dev proxy, build, preview and deployment. `cf migrate` does not support OpenNext, and `cf workers types` requires `cloudflare.config.ts`. Keep using `pnpm cf-typegen` for the adapter's `CloudflareEnv` interface.
 
 ### Secrets
 
