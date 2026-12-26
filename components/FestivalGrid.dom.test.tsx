@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { todayStr } from '@/lib/date'
-import { createFestivalClassifier } from '@/lib/festivals'
+import { readFilters, schedule } from '@/lib/festivals'
 import { item, type FestivalItem } from '@/lib/sources/types'
 import FestivalGrid from './FestivalGrid'
 import HeaderDate from './HeaderDate'
@@ -11,6 +11,9 @@ import HeaderDate from './HeaderDate'
 const fest = (title: string): FestivalItem => item({
   contentid: title, title, sources: ['tour'], eventstartdate: '20261128', eventenddate: '20261129',
 })
+
+const refresh = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 
 const fetchMock = vi.fn<typeof fetch>()
 let reachEnd: () => void
@@ -39,21 +42,19 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   fetchMock.mockReset()
+  refresh.mockReset()
 })
 
 /** The first page as the server sends it, also when the chosen region is pressed again. */
 const open = (version: string, titles: string[], hasMore: boolean) => act(async () => root.render(
   <FestivalGrid
+    filters={readFilters(new URLSearchParams(), '20261128')}
     sections={{
-      today: '20261128',
-      ongoing: titles.map(fest), thisWeekend: [], upcoming: [],
-      weekend: { saturday: '20261128', sunday: '20261129' },
-      weekendVisitItems: titles.map(fest), weekendVisitCount: titles.length, sundayVisitCount: titles.length,
+      today: '20261128', items: titles.map(fest), hasMore, leads: [],
+      periods: titles.map(() => ['20261128', '20261129']),
     }}
-    initialHasMore={hasMore}
     initialVersion={version}
     sources={[]}
-    area=""
   />))
 
 async function scroll(version: string, titles: string[], hasMore = false) {
@@ -62,7 +63,7 @@ async function scroll(version: string, titles: string[], hasMore = false) {
 }
 
 const cards = () => [...host.querySelectorAll('h3')].map(it => it.textContent)
-const weekendButton = () => host.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+const weekendButton = () => host.querySelectorAll<HTMLButtonElement>('.presets button')[1]
 
 it('starts again from the new first page when the list changed', async () => {
   await open('v1', ['a', 'b'], true)
@@ -72,7 +73,7 @@ it('starts again from the new first page when the list changed', async () => {
   await open('v2', ['c', 'a'], true)
   await scroll('v2', ['b', 'd'])
   expect(cards()).toEqual(['c', 'a', 'b', 'd'])
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(2).fill('/api/festivals?page=2'))
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(2).fill('/api/festivals?page=2&date=weekend'))
 })
 
 it('reads on when a list that fitted on one page has grown', async () => {
@@ -130,26 +131,27 @@ it('ignores a late answer to the grid that was replaced', async () => {
 
 it('keeps the weekend filter when the list changed', async () => {
   await open('v1', ['a'], false)
-  await act(async () => weekendButton().click())
+  expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
   await open('v2', ['a', 'b'], false)
   expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
   expect(cards()).toEqual(['a', 'b'])
 })
 
 /** Opens the list at `now` and leaves it open until `later`. */
-async function stayOpen(now: string, later: string, dates: Record<string, [string, string]>) {
+async function stayOpen(now: string, later: string, dates: Record<string, [string, string]>, query = 'area=서울') {
   const items = Object.entries(dates).map(([title, [eventstartdate, eventenddate]]) =>
     ({ ...fest(title), eventstartdate, eventenddate }))
   vi.setSystemTime(new Date(now))
+  const filters = readFilters(new URLSearchParams(query), todayStr())
+  const { matches, leads, periods } = schedule(items, filters, todayStr())
   await act(async () => root.render(
     <>
       <HeaderDate requestDate={todayStr()} />
       <FestivalGrid
-        sections={createFestivalClassifier()(items, items)}
-        initialHasMore={false}
+        filters={filters}
+        sections={{ today: todayStr(), items: matches.slice(0, 50), leads, periods, hasMore: matches.length > 50 }}
         initialVersion="v1"
         sources={[]}
-        area="서울"
       />
     </>))
   return () => act(async () => {
@@ -161,7 +163,7 @@ async function stayOpen(now: string, later: string, dates: Record<string, [strin
 const sections = () => [...host.querySelectorAll('section')].map(it => [
   it.querySelector('h2')?.textContent,
   ...[...it.querySelectorAll('a')].map(card =>
-    `${card.querySelector('h3')?.textContent} ${card.textContent?.match(/진행중|예정|종료/)?.[0]}`),
+    `${card.querySelector('h3')?.textContent} ${card.querySelector('strong')?.textContent}`),
 ])
 const reloadLink = () => host.querySelector('[role=status] a')?.getAttribute('href')
 const count = () => host.querySelector('h2 + span')?.textContent
@@ -170,21 +172,20 @@ it('moves every event on to the tier and the badge of the new day', async () => 
   const wait = await stayOpen('2026-11-27T23:59:00+09:00', '2026-11-28T00:00:00+09:00', {
     ends: ['20261127', '20261127'], stays: ['20261127', '20261129'],
     sat: ['20261128', '20261128'], sun: ['20261129', '20261129'], later: ['20261205', '20261206'],
-  })
+  }, 'date=all')
   expect(sections()).toEqual([
-    ['지금 진행중', 'ends 진행중', 'stays 진행중'],
-    ['이번 주말 시작', 'sat 예정', 'sun 예정'],
-    ['다가오는 축제', 'later 예정'],
+    ['이번 주말이 마지막', 'stays 2일 남음'],
+    ['지금 열리는 중', 'ends 오늘 하루'],
+    ['곧 시작', 'sat 내일 시작', 'sun 2일 뒤 시작', 'later 8일 뒤 시작'],
   ])
-  // The header and the list share one timer.
   expect(vi.getTimerCount()).toBe(1)
 
   await wait()
   expect(sections()).toEqual([
-    ['지금 진행중', 'stays 진행중', 'sat 진행중'],
-    ['이번 주말 시작', 'sun 예정'],
-    ['다가오는 축제', 'later 예정'],
+    ['이번 주말이 마지막', 'sat 오늘 하루', 'stays 내일 종료'],
+    ['곧 시작', 'sun 내일 시작', 'later 7일 뒤 시작'],
   ])
+  expect(refresh).toHaveBeenCalled()
 })
 
 it('drops an event loaded by scrolling when it has ended', async () => {
@@ -201,33 +202,33 @@ it('drops an event loaded by scrolling when it has ended', async () => {
 it('leaves events that ended on Saturday out of the weekend filter and its count on Sunday', async () => {
   // More events than the page holds, so the count cannot come from the cards.
   const dates = Object.fromEntries(Array.from({ length: 120 }, (_, i): [string, [string, string]] =>
-    [`e${i}`, ['20261127', i % 2 ? '20261128' : '20261129']]))
+    [`e${i}`, ['20261127', i < 20 ? '20261128' : '20261129']]))
   const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', dates)
-  await act(async () => weekendButton().click())
-  expect([cards().length, count()]).toEqual([100, '120건'])
+  expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
+  expect([cards().length, count()]).toEqual([50, '120건'])
 
   await wait()
-  expect([cards().length, count()]).toEqual([50, '60건'])
+  expect([cards().length, count()]).toEqual([30, '100건'])
 })
 
 it('asks for a new list instead of showing the past weekend when a new week starts', async () => {
   const wait = await stayOpen('2026-11-29T23:59:00+09:00', '2026-11-30T00:00:00+09:00', {
     ended: ['20261128', '20261129'], long: ['20261101', '20261231'],
   })
-  await act(async () => weekendButton().click())
+  expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
   expect(cards()).toEqual(['ended', 'long'])
 
   await wait()
-  expect(weekendButton().textContent).toContain('12.05(토)–12.06(일)')
+  expect(host.querySelector('.in-range')?.getAttribute('aria-label')).toContain('12월 5일')
   expect(cards()).toEqual([])
-  expect(reloadLink()).toBe('/?area=%EC%84%9C%EC%9A%B8')
+  expect(reloadLink()).toBe('/?area=%EC%84%9C%EC%9A%B8&date=weekend')
 })
 
 it('asks for a new list when a new week starts and every event has ended', async () => {
   const wait = await stayOpen('2026-11-29T23:59:00+09:00', '2026-11-30T00:00:00+09:00', {
     ended: ['20261128', '20261129'],
   })
-  await act(async () => weekendButton().click())
+  expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
   await wait()
   expect(reloadLink()).toBeTruthy()
 })
@@ -236,8 +237,36 @@ it('asks for a new list when the events open on Sunday are not on the page', asy
   const dates = Object.fromEntries(Array.from({ length: 120 }, (_, i): [string, [string, string]] =>
     [`e${i}`, ['20261127', i < 100 ? '20261128' : '20261129']]))
   const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', dates)
-  await act(async () => weekendButton().click())
+  expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
   expect(reloadLink()).toBeUndefined()
   await wait()
   expect(reloadLink()).toBeTruthy()
+})
+
+it('retains scrolled rows and pauses instead of refreshing when servers disagree', async () => {
+  await open('v1', ['a'], true)
+  await scroll('v1', ['b'], true)
+  for (const version of ['v2', 'v1', 'v2', 'v1']) await scroll(version, ['c'], true)
+  expect(cards()).toEqual(['a', 'b', 'c'])
+  expect(refresh).not.toHaveBeenCalled()
+  expect(reloadLink()).toBe('/?date=weekend')
+  expect(host.querySelector('[role=alert] button')?.textContent).toBe('다시 시도하기')
+})
+
+it('rolls over locally offline and refreshes once on reconnection', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', {
+      sat: ['20261128', '20261128'], sun: ['20261129', '20261129'],
+    })
+    await wait()
+    expect(cards()).toEqual(['sun'])
+    expect(refresh).not.toHaveBeenCalled()
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(refresh).toHaveBeenCalledTimes(1)
+  } finally {
+    online.mockRestore()
+  }
 })

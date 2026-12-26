@@ -38,11 +38,11 @@ async function open(start: string, end: string, openedAt = Date.now()) {
   await act(async () => { root = hydrateRoot(host, hero, { onRecoverableError }) })
 }
 
-const status = () => host.textContent?.match(/진행중|예정|종료/)?.[0]
+const status = () => host.querySelector('strong')?.textContent
 
 it.each([
-  ['ends', '20261128', '진행중', '종료'],
-  ['starts', '20261129', '예정', '진행중'],
+  ['ends', '20261128', '오늘 하루', '종료'],
+  ['starts', '20261129', '내일 시작', '오늘 하루'],
 ])('moves the badge on when the event %s at midnight KST', async (_, day, before, after) => {
   await open(day, day)
   expect(status()).toBe(before)

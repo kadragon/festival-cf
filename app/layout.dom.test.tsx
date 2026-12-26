@@ -9,7 +9,7 @@ const [BEFORE_MIDNIGHT, AFTER_MIDNIGHT] = ['2026-12-31T14:59:00.000Z', '2026-12-
 
 vi.mock('next/font/google', () => {
   const font = () => ({ variable: '' })
-  return { Black_Han_Sans: font, Noto_Serif_KR: font, Space_Mono: font }
+  return { Black_Han_Sans: font }
 })
 vi.mock('next/server', () => ({ connection: async () => {} }))
 
@@ -35,21 +35,21 @@ async function open(openedAt: string) {
   const layout = await RootLayout({ children: null })
   document.documentElement.innerHTML = renderToString(layout).replace(/^<html[^>]*>|<\/html>$/g, '')
   document.documentElement.lang = 'ko'
-  expect(headerText()).toContain('2026.12.31')
+  expect(headerText()).toContain('12월 31일 목요일')
   vi.setSystemTime(openedAt)
   await act(async () => { root = hydrateRoot(document, layout, { onRecoverableError }) })
 }
 
 it('moves the header date on when a tab stays open past midnight KST', async () => {
   await open(BEFORE_MIDNIGHT)
-  expect(headerText()).toContain('2026.12.31')
+  expect(headerText()).toContain('12월 31일 목요일')
 
   await act(async () => vi.advanceTimersByTime(61_000))
-  expect(headerText()).toContain('2027.01.01')
+  expect(headerText()).toContain('1월 1일 금요일')
 })
 
 it('takes the browser date without a hydration error when midnight passes during loading', async () => {
   await open(AFTER_MIDNIGHT)
-  expect(headerText()).toContain('2027.01.01')
+  expect(headerText()).toContain('1월 1일 금요일')
   expect(onRecoverableError).not.toHaveBeenCalled()
 })

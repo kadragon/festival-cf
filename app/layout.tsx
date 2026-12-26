@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Black_Han_Sans, Noto_Serif_KR, Space_Mono } from 'next/font/google'
+import { Black_Han_Sans } from 'next/font/google'
 import { connection } from 'next/server'
 import HeaderDate from '@/components/HeaderDate'
 import { todayStr } from '@/lib/date'
@@ -12,52 +12,21 @@ const blackHanSans = Black_Han_Sans({
   preload: false,
 })
 
-const notoSerif = Noto_Serif_KR({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-noto-serif',
-  display: 'swap',
-})
-
-const spaceMono = Space_Mono({
-  subsets: ['latin'],
-  weight: ['400', '700'],
-  variable: '--font-space-mono',
-  display: 'swap',
-})
-
 export const metadata: Metadata = {
-  title: '축제소식 — 전국 행사 가제트',
-  description: '오늘 전국에서 열리는 축제와 행사를 신문처럼 펼쳐 봅니다',
+  title: '축제소식 — 전국 축제와 공연',
+  description: '오늘부터 이번 주말, 다음 주까지 전국의 축제와 공연을 날짜와 지역별로 찾아보세요.',
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Next.js would render the 404 page at build time and keep that date.
   await connection()
-
   return (
     <html lang="ko">
-      <body
-        className={`${blackHanSans.variable} ${notoSerif.variable} ${spaceMono.variable} min-h-screen antialiased`}
-      >
-        <header className="sticky top-0 z-40 border-b-[3px] border-double border-ink bg-paper/95 backdrop-blur-sm">
-          <div className="mx-auto max-w-7xl px-4">
-            <div className="flex items-center justify-between gap-4 py-2.5">
-              <a href="/" className="group flex items-baseline gap-2.5">
-                <span className="font-display text-2xl leading-none tracking-tight text-ink transition-colors group-hover:text-vermilion">
-                  축제소식
-                </span>
-                <span className="hidden font-mono text-[10px] uppercase tracking-[0.25em] text-ink-soft sm:inline">
-                  Festival&nbsp;Gazette
-                </span>
-              </a>
-              <span className="font-mono text-[11px] tracking-tight text-ink-soft">
-                <HeaderDate requestDate={todayStr()} />
-              </span>
-            </div>
-          </div>
+      <body className={blackHanSans.variable}>
+        <header className="wrap flex items-center justify-between text-[15px] text-ink-soft">
+          <a href="/" className="wordmark">축제소식</a>
+          <HeaderDate requestDate={todayStr()} />
         </header>
-        <div className="relative z-10 min-h-screen">{children}</div>
+        {children}
       </body>
     </html>
   )

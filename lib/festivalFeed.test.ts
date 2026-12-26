@@ -12,7 +12,7 @@ const fest = (contentid: string, fields: Partial<FestivalItem> = {}) =>
 const answer = (items: FestivalItem[], version = 'v1', hasMore = true, sources: SourceStatus[] = []) =>
   fetchMock.mockResolvedValueOnce(Response.json({ items, sources, version, hasMore }))
 
-const feedOf = (items: FestivalItem[], area = '') => createFestivalFeed({ area, items, version: 'v1' })
+const feedOf = (items: FestivalItem[], area = '') => createFestivalFeed({ query: area ? new URLSearchParams({ area }).toString() : '', items, version: 'v1' })
 
 const requested = () => fetchMock.mock.calls.map(([url]) => String(url))
 
@@ -115,4 +115,16 @@ describe('shownSources', () => {
     const stale = status('kopis', 'stale', NOON)
     expect(shownSources([stale, status('kopis', 'ok', SIX)])).toEqual([stale])
   })
+})
+
+it('keeps every selection through a failed page and a version restart', async () => {
+  const query = 'area=%EC%84%9C%EC%9A%B8&date=next&day=20261231&kind=performance'
+  const feed = createFestivalFeed({ query, items: [], version: 'v1' })
+  fetchMock.mockResolvedValueOnce(new Response('', { status: 502 }))
+  await expect(feed.next()).rejects.toThrow('HTTP 502')
+  answer([fest('tour-2')], 'v2')
+  answer([fest('tour-1')], 'v2')
+  await feed.next()
+  await feed.next()
+  expect(requested()).toEqual([2, 2, 1].map(page => `/api/festivals?page=${page}&${query}`))
 })

@@ -49,7 +49,7 @@ const load = (id: SourceId) => {
  */
 function listVersion(items: FestivalItem[]): string {
   const cards = items.map(it =>
-    [it.contentid, it.title, it.addr1, it.eventstartdate, it.eventenddate, it.firstimage, it.imageWhole])
+    [it.contentid, it.title, it.addr1, it.eventstartdate, it.eventenddate, it.firstimage, it.imageWhole, it.kind, it.areacode, it.sigungucode])
   return createHash('sha256').update(JSON.stringify(cards)).digest('hex').slice(0, 12)
 }
 
@@ -70,7 +70,8 @@ export async function fetchFestivals(area: string) {
   const results = await Promise.all(active.map(load))
   const region = regionFromQuery(area)
   const listed = results.flatMap(({ id, items }) => items.filter(it => !REGISTRY[id].excludes?.(it)).map(listFields))
-  const current = filterEligibleFestivals(mergeEvents(listed), todayStr())
+  const today = todayStr()
+  const current = filterEligibleFestivals(mergeEvents(listed), today)
   // An empty source next to a failed one does not prove that there are no events.
   const failed = results.some(it => it.state === 'error' || it.state === 'stale')
   if (!current.length && (failed || !results.some(it => it.collectedAt))) {
@@ -78,8 +79,8 @@ export async function fetchFestivals(area: string) {
   }
   const items = current.filter(it => !region || it.areacode === region)
   const sources: SourceStatus[] = results.map(({ items: _, ...status }) => status)
-  const ordered = orderFestivals(items, todayStr(), PAGE_SIZE)
-  return { items: ordered, sources, version: listVersion(ordered) }
+  const ordered = orderFestivals(items, today, PAGE_SIZE)
+  return { items: ordered, sources, today, version: listVersion(ordered) }
 }
 
 /** The answer of GET /api/festivals, which the festival feed reads in the browser. */
