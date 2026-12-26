@@ -440,3 +440,16 @@ it('keeps a new sibling reachable when another server still has the earlier empt
   expect(cards().filter(title => title === 'soon')).toHaveLength(1)
   expect(loadButton(2)).toBeNull()
 })
+
+it('can read beyond the preview when a provider restores a previous snapshot', async () => {
+  await openTwoGroups()
+  await expand('v2', ['end-4'])
+  const ongoing = (title: string) => ({ ...fest(title), eventenddate: '20261210' })
+  for (const [page, hasMore] of [[0, true], [1, false]] as const) {
+    const titles = page ? ['now-4'] : ['now-0', 'now-1', 'now-2', 'now-3']
+    fetchMock.mockResolvedValueOnce(Response.json({ items: titles.map(ongoing), version: 'v1', hasMore }))
+  }
+  await act(async () => loadButton(1).click())
+  expect(cards()).toContain('now-4')
+  expect(loadButton(1)).toBeNull()
+})

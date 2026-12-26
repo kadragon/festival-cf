@@ -29,9 +29,9 @@ information and source links.
    the snapshot changes, update the counts and let readers check other
    nonempty groups from page one, even if they were empty or exhausted.
    Keep expanded rows and source credits while filtering out repeated IDs.
-   Within one list, a previously superseded version cannot withdraw a new
-   group. If workers disagree, pause after bounded retries and let the
-   reader retry the group or refresh the entire list.
+   A conflicting first page with no new rows or further pages cannot
+   withdraw the group being reopened. Pause after bounded retries.
+   Follow a restored version when it offers more rows.
 4. Keep the sticky controls and detail order (image, status, title, facts,
    actions and overview). Verify independent expansion, retry and KST
    rollover. Check that the first group and at least the start of its first
