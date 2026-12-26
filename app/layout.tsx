@@ -3,6 +3,7 @@ import { Black_Han_Sans } from 'next/font/google'
 import { connection } from 'next/server'
 import HeaderDate from '@/components/HeaderDate'
 import { todayStr } from '@/lib/date'
+import { ServerClock } from '@/lib/useToday'
 import './globals.css'
 
 const blackHanSans = Black_Han_Sans({
@@ -22,11 +23,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="ko">
       <body className={blackHanSans.variable}>
-        <header className="wrap flex items-center justify-between text-[15px] text-ink-soft">
-          <a href="/" className="wordmark">축제소식</a>
-          <HeaderDate requestDate={todayStr()} />
-        </header>
-        {children}
+        <ServerClock now={Date.now()}>
+          <header className="wrap flex items-center justify-between text-[15px] text-ink-soft">
+            <a href="/" className="wordmark">축제소식</a>
+            <HeaderDate requestDate={todayStr()} />
+          </header>
+          {children}
+        </ServerClock>
       </body>
     </html>
   )
