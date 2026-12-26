@@ -175,6 +175,16 @@ describe('fetchFestivals', () => {
     expect(items.map(it => it.contentid).filter(id => id.startsWith('tour-'))).toEqual(['tour-1'])
   })
 
+  it('does not match a TourAPI address suffix to a performance venue', async () => {
+    routes.KorService2 = () => tourJson({ item: [{ ...tourRow, title: '송년음악회', lclsSystm2: 'EV02' }] }, 1)
+    storeSnapshot('event', [item({
+      contentid: 'event-1', sources: ['event'], title: '송년음악회', areacode: '부산', addr2: '우동문화회관',
+      eventstartdate: tourRow.eventstartdate, eventenddate: tourRow.eventenddate,
+    })])
+    const { items } = await (await api()).fetchFestivals('부산')
+    expect(items.map(it => it.contentid).sort()).toEqual(['event-1', 'tour-2612918'])
+  })
+
   it('pages through every merged event exactly once', async () => {
     routes.KorService2 = () => tourJson({ item: Array.from({ length: 120 }, (_, i) => ({ ...tourRow, contentid: `${i}` })) }, 120)
     const { fetchFestivals, festivalPage } = await api()
@@ -235,6 +245,16 @@ describe('fetchFestivalDetail', () => {
       expect(await (await api()).fetchFestivalDetail(id)).toEqual({ state: 'missing' })
       expect(fetchMock).not.toHaveBeenCalled()
     })
+
+  it('keeps the second TourAPI address line in the address when live detail fails', async () => {
+    const { fetchFestivals, fetchFestivalDetail } = await api()
+    await fetchFestivals('')
+    routes.KorService2 = down
+    expect(await fetchFestivalDetail('tour-2612918')).toMatchObject({
+      state: 'found', storedAt: '2026-12-24T03:00:00.000Z',
+      detail: { addr1: '부산광역시 해운대구 구남로 1 (우동)', addr2: '' },
+    })
+  })
 
   it('shows the stored row as older data when the live detail fails', async () => {
     const { fetchFestivals, fetchFestivalDetail } = await api()

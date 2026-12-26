@@ -58,6 +58,11 @@ function festival(row: Fields): SourceItem | null {
 const plain = (value: unknown) =>
   decodeEntities(stripTags(text(value).replace(/<br\s*\/?>/gi, '\n'))).trim()
 
+// TourAPI uses addr2 for the second address line. Only detailIntro2 supplies a venue.
+export function tourLocation(row: SourceItem, venue = '') {
+  return { addr1: [row.addr1, row.addr2].filter(Boolean).join(' '), addr2: venue }
+}
+
 export const tour: SourceAdapter = {
   async collect() {
     let size = PAGE_SIZE
@@ -92,8 +97,7 @@ export const tour: SourceAdapter = {
     if (!base) throw new Error('Invalid TourAPI record')
     return {
       ...base,
-      addr1: [base.addr1, base.addr2].filter(Boolean).join(' '),
-      addr2: plain(info.eventplace),
+      ...tourLocation(base, plain(info.eventplace)),
       tel: base.tel || plain(info.sponsor1tel),
       overview: plain(row.overview),
       homepage: linkFrom(row.homepage) || linkFrom(info.eventhomepage),
