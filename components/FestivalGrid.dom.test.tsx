@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { todayStr } from '@/lib/date'
-import { readFilters, schedule } from '@/lib/festivals'
+import { groupPage, readFilters, schedule } from '@/lib/festivals'
 import { item, type FestivalItem } from '@/lib/sources/types'
 import FestivalGrid from './FestivalGrid'
 import HeaderDate from './HeaderDate'
@@ -16,7 +16,6 @@ const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 
 const fetchMock = vi.fn<typeof fetch>()
-let reachEnd: () => void
 let host: HTMLElement
 let root: Root
 
@@ -24,21 +23,15 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-11-28T12:00:00+09:00') })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', fetchMock)
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(private onChange: (entries: { isIntersecting: boolean }[]) => void) {}
-    // next/link observes the cards with its own observer.
-    observe(target: Element) {
-      if (target.tagName === 'DIV') reachEnd = () => this.onChange([{ isIntersecting: true }])
-    }
-    unobserve() {}
-    disconnect() {}
-  })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
   host = document.createElement('div')
+  document.body.appendChild(host)
   root = createRoot(host)
 })
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  host.remove()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   fetchMock.mockReset()
@@ -50,16 +43,22 @@ const open = (version: string, titles: string[], hasMore: boolean) => act(async 
   <FestivalGrid
     filters={readFilters(new URLSearchParams(), '20261128')}
     sections={{
-      today: '20261128', items: titles.map(fest), hasMore, leads: [],
+      today: '20261128', leads: [],
+      pages: [{ items: titles.map(fest), hasMore }, groupPage([], 1), groupPage([], 1)],
       periods: titles.map(() => ['20261128', '20261129']),
     }}
     initialVersion={version}
     sources={[]}
   />))
 
-async function scroll(version: string, titles: string[], hasMore = false) {
+const loadButton = (index = 0) => host.querySelectorAll('section')[index].querySelector('button')!
+function queuePage(version: string, titles: string[], hasMore = false) {
   fetchMock.mockResolvedValueOnce(Response.json({ items: titles.map(fest), sources: [], version, hasMore }))
-  await act(async () => reachEnd())
+}
+
+async function expand(version: string, titles: string[], hasMore = false) {
+  queuePage(version, titles, hasMore)
+  await act(async () => loadButton().click())
 }
 
 const cards = () => [...host.querySelectorAll('h3')].map(it => it.textContent)
@@ -67,53 +66,53 @@ const weekendButton = () => host.querySelectorAll<HTMLButtonElement>('.presets b
 
 it('starts again from the new first page when the list changed', async () => {
   await open('v1', ['a', 'b'], true)
-  await scroll('v1', ['c', 'd'])
+  await expand('v1', ['c', 'd'])
   expect(cards()).toEqual(['a', 'b', 'c', 'd'])
 
   await open('v2', ['c', 'a'], true)
-  await scroll('v2', ['b', 'd'])
+  await expand('v2', ['b', 'd'])
   expect(cards()).toEqual(['c', 'a', 'b', 'd'])
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(2).fill('/api/festivals?page=2&date=weekend'))
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(2).fill('/api/festivals?page=2&group=0&date=weekend'))
 })
 
 it('reads on when a list that fitted on one page has grown', async () => {
   await open('v1', ['a'], false)
   await open('v2', ['a', 'b'], true)
-  await scroll('v2', ['c'])
+  await expand('v2', ['c'])
   expect(cards()).toEqual(['a', 'b', 'c'])
 })
 
 it('reads on when the first list returns after a shorter one', async () => {
   await open('v1', ['a'], true)
-  await scroll('v2', [])
-  await scroll('v2', ['a'])
+  queuePage('v2', [])
+  await expand('v2', ['a'])
   await open('v1', ['a'], true)
-  await scroll('v1', ['b'])
+  await expand('v1', ['b'])
   expect(cards()).toEqual(['a', 'b'])
 })
 
-it('keeps the scrolled events when the list is the same', async () => {
+it('keeps the expanded events when the list is the same', async () => {
   await open('v1', ['a'], true)
-  await scroll('v1', ['b'])
+  await expand('v1', ['b'])
   await open('v1', ['a'], true)
   expect(cards()).toEqual(['a', 'b'])
 })
 
-it('shows an event once when the new first page holds one that was loaded by scrolling', async () => {
+it('shows an event once when the new first page holds one that was loaded by expanding', async () => {
   await open('v1', ['a', 'b'], true)
-  await scroll('v2', ['c'])
+  await expand('v2', ['c'])
   await open('v2', ['c', 'a'], true)
-  await scroll('v2', ['b'])
+  await expand('v2', ['b'])
   expect(cards()).toEqual(['c', 'a', 'b'])
 })
 
-it('drops an event of a list that came and went while scrolling', async () => {
+it('drops an event of a list that came and went while expanding', async () => {
   await open('v1', ['a'], true)
-  await scroll('v2', ['x'], true)
-  await scroll('v1', ['a'], true)
-  await scroll('v1', ['b'])
+  await expand('v2', ['x'], true)
+  queuePage('v1', ['a'], true)
+  await expand('v1', ['b'])
   await open('v1', ['a'], true)
-  await scroll('v1', ['b'])
+  await expand('v1', ['b'])
   expect(cards()).toEqual(['a', 'b'])
 })
 
@@ -121,9 +120,9 @@ it('ignores a late answer to the grid that was replaced', async () => {
   let answer!: (res: Response) => void
   fetchMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
   await open('v1', ['a'], true)
-  await act(async () => reachEnd())
+  await act(async () => loadButton().click())
   await open('v2', ['b'], true)
-  await scroll('v2', ['c'])
+  await expand('v2', ['c'])
   await act(async () => answer(Response.json({ items: [], sources: [], version: 'v3', hasMore: false })))
   await open('v2', ['b'], true)
   expect(cards()).toEqual(['b', 'c'])
@@ -143,13 +142,13 @@ async function stayOpen(now: string, later: string, dates: Record<string, [strin
     ({ ...fest(title), eventstartdate, eventenddate }))
   vi.setSystemTime(new Date(now))
   const filters = readFilters(new URLSearchParams(query), todayStr())
-  const { matches, leads, periods } = schedule(items, filters, todayStr())
+  const { groups, leads, periods } = schedule(items, filters, todayStr())
   await act(async () => root.render(
     <>
       <HeaderDate requestDate={todayStr()} />
       <FestivalGrid
         filters={filters}
-        sections={{ today: todayStr(), items: matches.slice(0, 50), leads, periods, hasMore: matches.length > 50 }}
+        sections={{ today: todayStr(), pages: groups.map(group => groupPage(group, 1)), leads, periods }}
         initialVersion="v1"
         sources={[]}
       />
@@ -188,9 +187,9 @@ it('moves every event on to the tier and the badge of the new day', async () => 
   expect(refresh).toHaveBeenCalled()
 })
 
-it('drops an event loaded by scrolling when it has ended', async () => {
+it('drops an event loaded by expanding when it has ended', async () => {
   await open('v1', ['a'], true)
-  await scroll('v1', ['b'])
+  await expand('v1', ['b'])
   expect(cards()).toEqual(['a', 'b'])
   await act(async () => {
     vi.setSystemTime(new Date('2026-11-30T00:00:00+09:00'))
@@ -202,13 +201,13 @@ it('drops an event loaded by scrolling when it has ended', async () => {
 it('leaves events that ended on Saturday out of the weekend filter and its count on Sunday', async () => {
   // More events than the page holds, so the count cannot come from the cards.
   const dates = Object.fromEntries(Array.from({ length: 120 }, (_, i): [string, [string, string]] =>
-    [`e${i}`, ['20261127', i < 20 ? '20261128' : '20261129']]))
+    [`e${i}`, ['20261127', i < 2 ? '20261128' : '20261129']]))
   const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', dates)
   expect(weekendButton().getAttribute('aria-pressed')).toBe('true')
-  expect([cards().length, count()]).toEqual([50, '120건'])
+  expect([cards().length, count()]).toEqual([4, '120건'])
 
   await wait()
-  expect([cards().length, count()]).toEqual([30, '100건'])
+  expect([cards().length, count()]).toEqual([2, '118건'])
 })
 
 it('asks for a new list instead of showing the past weekend when a new week starts', async () => {
@@ -243,10 +242,13 @@ it('asks for a new list when the events open on Sunday are not on the page', asy
   expect(reloadLink()).toBeTruthy()
 })
 
-it('retains scrolled rows and pauses instead of refreshing when servers disagree', async () => {
+it('retains expanded rows and pauses instead of refreshing when servers disagree', async () => {
   await open('v1', ['a'], true)
-  await scroll('v1', ['b'], true)
-  for (const version of ['v2', 'v1', 'v2', 'v1']) await scroll(version, ['c'], true)
+  await expand('v1', ['b'], true)
+  await expand('v2', ['c'], true)
+  queuePage('v1', ['c'], true)
+  queuePage('v2', ['c'], true)
+  await expand('v1', ['c'], true)
   expect(cards()).toEqual(['a', 'b', 'c'])
   expect(refresh).not.toHaveBeenCalled()
   expect(reloadLink()).toBe('/?date=weekend')
@@ -269,4 +271,49 @@ it('rolls over locally offline and refreshes once on reconnection', async () => 
   } finally {
     online.mockRestore()
   }
+})
+
+it('previews each group and retries only the selected group, with focus on its new row', async () => {
+  const dates: Record<string, [string, string]> = {}
+  for (let i = 0; i < 340; i++) dates[`end-${i}`] = ['20261127', '20261129']
+  for (let i = 0; i < 5; i++) dates[`now-${i}`] = ['20261127', '20261210']
+  for (let i = 0; i < 6; i++) dates[`soon-${i}`] = ['20261129', '20261210']
+  await stayOpen('2026-11-28T12:00:00+09:00', '2026-11-29T12:00:00+09:00', dates)
+  const counts = () => [...host.querySelectorAll('h2 + span')].map(el => el.textContent)
+  const lengths = () => sections().map(group => group.length - 1)
+  expect(counts()).toEqual(['340건', '5건', '6건'])
+  expect(lengths()).toEqual([4, 4, 4])
+  expect(fetchMock).not.toHaveBeenCalled()
+
+  fetchMock.mockResolvedValueOnce(new Response('', { status: 502 }))
+  await act(async () => loadButton(1).click())
+  expect(loadButton(1).textContent).toBe('다시 시도하기')
+  expect(loadButton(0).textContent).toBe('더 보기')
+  const retry = loadButton(1)
+  retry.focus()
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v1', hasMore: false,
+    sources: [{ id: 'kopis', state: 'pending', collectedAt: null, truncated: false }],
+  }))
+  await act(async () => retry.click())
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
+    Array(2).fill('/api/festivals?page=2&group=1&area=%EC%84%9C%EC%9A%B8&date=weekend'))
+  expect(host.textContent).toContain('정보를 받는 중입니다')
+  expect(document.activeElement?.querySelector('h3')?.textContent).toBe('now-4')
+  expect(lengths()).toEqual([4, 5, 4])
+  expect(counts()).toEqual(['340건', '5건', '6건'])
+  expect(loadButton(1)).toBeNull()
+})
+
+it('skips already visible pages on a version restart in the same button press', async () => {
+  await open('v1', ['a'], true)
+  await expand('v1', ['b'], true)
+  queuePage('v2', [], false)
+  queuePage('v2', ['a'], true)
+  queuePage('v2', ['b'], true)
+  await expand('v2', ['c'])
+  expect(cards()).toEqual(['a', 'b', 'c'])
+  expect(loadButton()).toBeNull()
+  expect(fetchMock.mock.calls.map(([url]) => new URL(String(url), 'https://example.org').searchParams.get('page')))
+    .toEqual(['2', '3', '1', '2', '3'])
 })

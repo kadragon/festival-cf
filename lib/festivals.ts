@@ -104,17 +104,27 @@ export function groupEvents(items: FestivalItem[], today: string) {
   return groups
 }
 
+const PREVIEW_SIZE = 4
+const MORE_SIZE = 20
+
+export function groupPage(group: FestivalItem[], page: number) {
+  const start = page === 1 ? 0 : PREVIEW_SIZE + (page - 2) * MORE_SIZE
+  const end = start + (page === 1 ? PREVIEW_SIZE : MORE_SIZE)
+  return { items: group.slice(start, end), hasMore: group.length > end }
+}
+
 /** Called before paging, with every eligible event in the chosen region. */
 export function schedule(items: FestivalItem[], filters: Filters, today: string) {
   const weekend = dateRange({ ...filters, date: 'weekend', day: '' }, today)
   const leads = items.filter(it => it.kind === 'festival' && it.firstimage && overlaps(it, weekend))
-    .sort(byEnd).slice(0, 3)
+    .sort((a, b) => Number(a.eventenddate < weekend.to) - Number(b.eventenddate < weekend.to) || byEnd(a, b))
+    .slice(0, 3)
   const regional = items.filter(it => filters.kind === 'all' || it.kind === filters.kind)
   const range = dateRange(filters, today)
-  const matches = groupEvents(regional.filter(it => overlaps(it, range)), today).flat()
+  const groups = groupEvents(regional.filter(it => overlaps(it, range)), today)
   // Only dates travel beyond page one, so counts can roll over while a tab stays open.
   const periods = regional.map(it => [it.eventstartdate, it.eventenddate] as const)
-  return { matches, leads, periods }
+  return { groups, leads, periods }
 }
 
 export function calendar(periods: ReturnType<typeof schedule>['periods'], filters: Filters, today: string) {

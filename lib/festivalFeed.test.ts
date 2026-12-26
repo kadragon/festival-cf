@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFestivalFeed, shownSources } from './festivalFeed'
+import { createFestivalFeeds, shownSources } from './festivalFeed'
 import { mergeEvents } from './merge'
 import type { SourceStatus } from './snapshot'
 import { item, type FestivalItem } from './sources/types'
@@ -12,7 +12,7 @@ const fest = (contentid: string, fields: Partial<FestivalItem> = {}) =>
 const answer = (items: FestivalItem[], version = 'v1', hasMore = true, sources: SourceStatus[] = []) =>
   fetchMock.mockResolvedValueOnce(Response.json({ items, sources, version, hasMore }))
 
-const feedOf = (items: FestivalItem[], area = '') => createFestivalFeed({ query: area ? new URLSearchParams({ area }).toString() : '', items, version: 'v1' })
+const feedOf = (items: FestivalItem[], area = '') => createFestivalFeeds({ query: area ? new URLSearchParams({ area }).toString() : '', items, version: 'v1' })[0]
 
 const requested = () => fetchMock.mock.calls.map(([url]) => String(url))
 
@@ -30,7 +30,7 @@ it('reads on from the second page of the chosen region', async () => {
   expect(await feed.next()).toEqual({ items: [fest('tour-2')], sources: [], hasMore: true, paused: false })
   expect(await feed.next()).toEqual({ items: [fest('tour-3')], sources: [], hasMore: false, paused: false })
   const area = encodeURIComponent('부산')
-  expect(requested()).toEqual([`/api/festivals?page=2&area=${area}`, `/api/festivals?page=3&area=${area}`])
+  expect(requested()).toEqual([`/api/festivals?page=2&group=0&area=${area}`, `/api/festivals?page=3&group=0&area=${area}`])
 })
 
 it('asks for the same page again after a failure', async () => {
@@ -41,7 +41,7 @@ it('asks for the same page again after a failure', async () => {
   await expect(feed.next()).rejects.toThrow('offline')
   await expect(feed.next()).rejects.toThrow('HTTP 502')
   expect((await feed.next()).items).toEqual([fest('tour-2')])
-  expect(requested()).toEqual(Array(3).fill('/api/festivals?page=2'))
+  expect(requested()).toEqual(Array(3).fill('/api/festivals?page=2&group=0'))
 })
 
 it('reads the earlier pages again when the list changes, without repeating events', async () => {
@@ -52,7 +52,7 @@ it('reads the earlier pages again when the list changes, without repeating event
   expect(await feed.next()).toEqual({ items: [fest('tour-4')], sources: [], hasMore: true, paused: false })
   expect(await feed.next()).toEqual({ items: [fest('tour-2')], sources: [], hasMore: true, paused: false })
   expect(await feed.next()).toEqual({ items: [fest('tour-3')], sources: [], hasMore: false, paused: false })
-  expect(requested()).toEqual([2, 1, 2].map(page => `/api/festivals?page=${page}`))
+  expect(requested()).toEqual([2, 1, 2].map(page => `/api/festivals?page=${page}&group=0`))
 })
 
 it('pauses at every fourth restart and can go on', async () => {
@@ -119,12 +119,28 @@ describe('shownSources', () => {
 
 it('keeps every selection through a failed page and a version restart', async () => {
   const query = 'area=%EC%84%9C%EC%9A%B8&date=next&day=20261231&kind=performance'
-  const feed = createFestivalFeed({ query, items: [], version: 'v1' })
+  const feed = createFestivalFeeds({ query, items: [], version: 'v1' })[0]
   fetchMock.mockResolvedValueOnce(new Response('', { status: 502 }))
   await expect(feed.next()).rejects.toThrow('HTTP 502')
   answer([fest('tour-2')], 'v2')
   answer([fest('tour-1')], 'v2')
   await feed.next()
   await feed.next()
-  expect(requested()).toEqual([2, 2, 1].map(page => `/api/festivals?page=${page}&${query}`))
+  expect(requested()).toEqual([2, 2, 1].map(page => `/api/festivals?page=${page}&group=0&${query}`))
+})
+
+it('tracks independent offsets and shares merged IDs when events change groups', async () => {
+  const [ending, ongoing] = createFestivalFeeds({ query: 'date=all', items: [], version: 'v1' })
+  answer([fest('tour-1', { mergedIds: ['fstvl-a'] })])
+  answer([fest('fstvl-a'), fest('tour-2')], 'v2')
+  answer([fest('tour-3')])
+  answer([fest('tour-2')], 'v2')
+  expect((await ending.next()).items).toHaveLength(1)
+  expect((await ongoing.next()).items).toEqual([fest('tour-2')])
+  await ending.next()
+  expect((await ongoing.next()).items).toEqual([])
+  expect(requested().map(url => url.split('?')[1])).toEqual([
+    'page=2&group=0&date=all', 'page=2&group=1&date=all',
+    'page=3&group=0&date=all', 'page=1&group=1&date=all',
+  ])
 })

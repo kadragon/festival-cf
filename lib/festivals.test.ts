@@ -30,7 +30,7 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
   })
 
   function visits(items: FestivalItem[]) {
-    return classifyAll(items).matches
+    return classifyAll(items).groups.flat()
   }
 
   it('includes a Thursday-to-Saturday festival', () => {
@@ -68,7 +68,7 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
     const items = [fest('ended-sat', '20261127', '20261128'), fest('ends-sun', '20261127', '20261129')]
     vi.setSystemTime(new Date('2026-11-29T00:00:00+09:00'))
     const sections = classifyAll(items)
-    expect(ids(sections.matches)).toEqual(['ends-sun'])
+    expect(ids(sections.groups.flat())).toEqual(['ends-sun'])
 
   })
 })
@@ -102,19 +102,19 @@ it('counts weekday starts and keeps the next week separate across New Year', () 
     fest('after', '20270111', '20270112'),
   ]
   const filters = readFilters(new URLSearchParams(), today)
-  const { matches, periods } = schedule(items, filters, today)
-  expect(ids(matches)).toEqual(['saturday', 'new-year'])
-  expect(ids(schedule(items, { ...filters, date: 'next' }, today).matches)).toEqual(['new-year', 'later'])
-  expect(ids(schedule(items, { ...filters, date: 'today' }, today).matches)).toEqual(['countdown'])
+  const { groups, periods } = schedule(items, filters, today)
+  expect(ids(groups.flat())).toEqual(['saturday', 'new-year'])
+  expect(ids(schedule(items, { ...filters, date: 'next' }, today).groups.flat())).toEqual(['new-year', 'later'])
+  expect(ids(schedule(items, { ...filters, date: 'today' }, today).groups.flat())).toEqual(['countdown'])
   expect(calendar(periods, filters, today).days.map(d => d.count)).toEqual([1, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0])
 })
 
 it('uses the current visit weekend after a fetch crosses into Monday', () => {
   vi.useFakeTimers({ now: new Date('2026-11-29T23:59:59+09:00') })
   const items = [fest('sun', SUN, SUN), fest('next', '20261205', '20261206')]
-  expect(ids(classifyAll(items).matches)).toEqual(['sun'])
+  expect(ids(classifyAll(items).groups.flat())).toEqual(['sun'])
   vi.setSystemTime(new Date('2026-11-30T00:00:00+09:00'))
-  expect(ids(classifyAll(items).matches)).toEqual(['next'])
+  expect(ids(classifyAll(items).groups.flat())).toEqual(['next'])
 })
 
 it('keeps presets and explicit days in shared URLs and discards invalid selections', () => {
@@ -126,7 +126,7 @@ it('keeps presets and explicit days in shared URLs and discards invalid selectio
   }
 })
 
-it('selects at most three weekend festival images by end date regardless of the list kind', () => {
+it('prioritizes Sunday visits, then fills remaining poster slots in end-date order', () => {
   const poster = (id: string, end: string) => ({ ...fest(id, SAT, end), firstimage: 'image' })
   const items = [
     poster('long', '20261231'), poster('third', '20261201'), poster('second', SUN), poster('first', SAT),
@@ -135,8 +135,10 @@ it('selects at most three weekend festival images by end date regardless of the 
   ]
   const filters = readFilters(new URLSearchParams('kind=performance'), SAT)
   const result = schedule(items, filters, SAT)
-  expect(ids(result.leads)).toEqual(['first', 'second', 'third'])
-  expect(ids(result.matches)).toEqual(['show'])
+  expect(ids(result.leads)).toEqual(['second', 'third', 'long'])
+  expect(ids(schedule(items.slice(1), filters, SAT).leads)).toEqual(['second', 'third', 'first'])
+  expect(ids(schedule(items, filters, SUN).leads)).toEqual(['second', 'third', 'long'])
+  expect(ids(result.groups.flat())).toEqual(['show'])
   expect(schedule(items.slice(3), filters, SAT).leads).toHaveLength(1)
   expect(schedule(items.slice(4), filters, SAT).leads).toEqual([])
 })
@@ -167,15 +169,15 @@ describe('order and weekend visits over the whole list', () => {
   it('counts the entire region before filtering and paging, including matches beyond row 100', () => {
     const all = [...many('v', 130, '20261101'), ...many('later', 10, '20261201')]
     const filters = readFilters(new URLSearchParams('day=20261201'), SAT)
-    const { matches, periods } = schedule(all, filters, SAT)
+    const { groups, periods } = schedule(all, filters, SAT)
     const summary = calendar(periods, filters, SAT)
-    expect(matches).toHaveLength(140)
+    expect(groups.flat()).toHaveLength(140)
     expect(summary.days.slice(0, 4).map(d => d.count)).toEqual([130, 130, 130, 140])
     expect(summary.counts).toEqual([0, 130, 10])
     const shows = all.slice(100).map(it => ({ ...it, kind: 'performance' as const }))
     const kind = { ...filters, kind: 'performance' as const }
     const filtered = schedule([...all.slice(0, 100), ...shows], kind, SAT)
-    expect(filtered.matches).toHaveLength(40)
+    expect(filtered.groups.flat()).toHaveLength(40)
     expect(calendar(filtered.periods, kind, SAT).days[0].count).toBe(30)
   })
 })
