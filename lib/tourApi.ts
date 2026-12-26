@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { regionFromQuery } from './areaCodes'
 import { todayStr } from './date'
-import { filterEligibleFestivals, orderFestivals } from './festivals'
+import { type calendar, filterEligibleFestivals, orderFestivals } from './festivals'
 import { mergeEvents } from './merge'
 import { findStored, loadSource, type SourceStatus } from './snapshot'
 import { parseEventId } from './sources/ids'
@@ -84,6 +84,8 @@ export async function fetchFestivals(area: string) {
 
 /** The answer of GET /api/festivals, which the festival feed reads in the browser. */
 export interface FestivalListPage {
+  /** Complete filtered counts, only for grouped pages. */
+  summary?: ReturnType<typeof calendar>
   items: FestivalItem[]
   hasMore: boolean
   sources: SourceStatus[]

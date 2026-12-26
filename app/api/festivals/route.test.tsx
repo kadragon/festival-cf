@@ -26,6 +26,7 @@ async function readPage(query: string) {
 it('cuts the requested group after filtering and preserves the existing API page size', async () => {
   const results = await Promise.all([1, 2, 3, 4].map(page =>
     readPage(`date=weekend&group=1&page=${page}`)))
+  expect(results[3].summary).toMatchObject({ total: 102, counts: [57, 45, 0] })
   expect(results.map(p => p.items.length)).toEqual([4, 20, 20, 1])
   expect(results.map(p => p.hasMore)).toEqual([true, true, true, false])
   expect(results.flatMap(p => p.items.map(it => it.contentid)))

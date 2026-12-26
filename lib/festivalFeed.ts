@@ -14,6 +14,8 @@ interface FirstPage {
 }
 
 interface FeedStep {
+  summary?: FestivalListPage['summary']
+  retryVersion?: string
   /** Events not shown before. */
   items: FestivalItem[]
   /** The state of every source when this page was read. */
@@ -60,25 +62,33 @@ function createFestivalFeed(query: string, index: number, version: string, shown
   return {
     /** Identifies the list that the latest page was cut from. */
     get version() { return version },
-    async next(): Promise<FeedStep> {
-      const params = new URLSearchParams({ page: String(page), group: String(index) })
+    async next(expected = version): Promise<FeedStep> {
+      // A sibling saw another snapshot. Start at its first page, but only
+      // advance this group's cursor after a successful response.
+      const restarting = expected !== version
+      const requested = restarting ? 1 : page
+      const params = new URLSearchParams({ page: String(requested), group: String(index) })
       new URLSearchParams(query).forEach((value, key) => params.set(key, value))
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as Partial<FestivalListPage>
       const items = (data.items ?? []).filter(isNew)
-      const sources = data.sources ?? []
-      if (data.version === version) {
-        page++
-        return { items, sources, hasMore: data.hasMore ?? false, paused: false }
+      const result = { items, sources: data.sources ?? [], summary: data.summary }
+      // A sibling restart already read page one. Follow a different snapshot
+      // when it offers more rows, but don't withdraw a group on a stale reply.
+      if (data.version === expected || (restarting && (items.length || data.hasMore))) {
+        version = data.version ?? ''
+        page = requested + 1
+        return { ...result, hasMore: data.hasMore ?? false, paused: false }
       }
       // A source came or went, so earlier pages may hold events not shown yet.
       // Read them again. The ID check above drops the ones already here.
-      version = data.version ?? ''
-      page = 1
       const paused = ++restarts > MAX_RESTARTS
       if (paused) restarts = 0
-      return { items, sources, hasMore: true, paused }
+      if (restarting) return { ...result, hasMore: true, paused, retryVersion: expected }
+      version = data.version ?? ''
+      page = 1
+      return { ...result, hasMore: true, paused }
     },
   }
 }

@@ -2,8 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ServerClock } from '@/lib/useToday'
 import { todayStr } from '@/lib/date'
-import { groupPage, readFilters, schedule } from '@/lib/festivals'
+import { calendar, groupPage, readFilters, schedule } from '@/lib/festivals'
 import { item, type FestivalItem } from '@/lib/sources/types'
 import FestivalGrid from './FestivalGrid'
 import HeaderDate from './HeaderDate'
@@ -316,4 +317,139 @@ it('skips already visible pages on a version restart in the same button press', 
   expect(loadButton()).toBeNull()
   expect(fetchMock.mock.calls.map(([url]) => new URL(String(url), 'https://example.org').searchParams.get('page')))
     .toEqual(['2', '3', '1', '2', '3'])
+})
+
+it.each([1, -1])('pages with a persistent %i hour clock offset and refreshes at server midnight', async hours => {
+  const serverTime = Date.parse('2026-11-28T23:30:00+09:00')
+  vi.setSystemTime(serverTime + hours * 3_600_000)
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const { groups, leads, periods } = schedule(['a', 'b', 'c', 'd', 'e'].map(fest), filters, today)
+  await act(async () => root.render(
+    <ServerClock now={serverTime}>
+      <FestivalGrid filters={filters} initialVersion="v1" sources={[]}
+        sections={{ today, pages: groups.map(group => groupPage(group, 1)), leads, periods }} />
+    </ServerClock>
+  ))
+  expect(loadButton()).toBeTruthy()
+  await expand('v1', ['e'])
+  expect(cards()).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(refresh).not.toHaveBeenCalled()
+  await act(async () => {
+    vi.setSystemTime(serverTime + hours * 3_600_000 + 1_799_000)
+    vi.advanceTimersByTime(1000)
+  })
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+async function openTwoGroups() {
+  const dates: Record<string, [string, string]> = {}
+  for (let i = 0; i < 5; i++) {
+    dates[`end-${i}`] = ['20261128', '20261129']
+    dates[`now-${i}`] = ['20261128', '20261210']
+  }
+  await stayOpen('2026-11-28T12:00:00+09:00', '2026-11-29T12:00:00+09:00', dates, 'date=all')
+  return dates
+}
+
+it('reopens exhausted and empty siblings after a snapshot change without losing expanded rows', async () => {
+  const dates = await openTwoGroups()
+  await expand('v1', ['end-4'])
+  expect(loadButton()).toBeNull()
+
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const items = Object.entries(dates).map(([title, [eventstartdate, eventenddate]]) =>
+    ({ ...fest(title), eventstartdate, eventenddate }))
+  items.unshift(fest('new'), { ...fest('soon'), eventstartdate: '20261129' })
+  const { groups, periods } = schedule(items, filters, today)
+  const summary = calendar(periods, filters, today)
+  const answer = (index: number, page: number) => fetchMock.mockResolvedValueOnce(Response.json({
+    ...groupPage(groups[index], page), version: 'v2', sources: [], summary,
+  }))
+  answer(1, 2)
+  await act(async () => loadButton(1).click())
+  expect(sections()).toHaveLength(3)
+  expect([...host.querySelectorAll('h2 + span')].map(el => el.textContent)).toEqual(['6건', '5건', '1건'])
+  expect(host.querySelector('.summary')?.textContent).toContain('12건')
+  expect(host.querySelector('.days button')?.textContent).toContain('11건')
+  answer(0, 1)
+  await act(async () => loadButton().click())
+  fetchMock.mockResolvedValueOnce(new Response('', { status: 502 }))
+  await act(async () => loadButton(2).click())
+  const retry = loadButton(2)
+  expect(retry.textContent).toBe('다시 시도하기')
+  retry.focus()
+  answer(2, 1)
+  await act(async () => retry.click())
+  expect(document.activeElement?.querySelector('h3')?.textContent).toBe('soon')
+  expect(cards().sort()).toEqual(items.map(it => it.title).sort())
+  expect(fetchMock.mock.calls.slice(-3).map(([url]) => String(url))).toEqual(
+    [0, 2, 2].map(index => `/api/festivals?page=1&group=${index}&date=all`))
+})
+
+it('keeps the newer group counts when an earlier request finishes late', async () => {
+  const dates = await openTwoGroups()
+  let resolve!: (res: Response) => void
+  fetchMock.mockReturnValueOnce(new Promise(done => { resolve = done }))
+  await act(async () => loadButton(0).click())
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const summary = calendar([...periods, ['20261129', '20261130']], filters, today)
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v3', summary, hasMore: false,
+  }))
+  await act(async () => loadButton(1).click())
+  await act(async () => resolve(Response.json({
+    items: [fest('end-4')], version: 'v2', summary: calendar(periods, filters, today), hasMore: false,
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2)).toBeTruthy()
+  expect(cards()).toHaveLength(10)
+
+  // All of this group's rows are already visible in the newer snapshot.
+  const button = loadButton(0)
+  button.focus()
+  queuePage('v3', ['end-0', 'end-1', 'end-2', 'end-3'], true)
+  queuePage('v3', ['end-4'])
+  await act(async () => button.click())
+  expect(loadButton(0)).toBeNull()
+  expect(document.activeElement?.querySelector('h3')?.textContent).toBe('end-4')
+})
+
+it('keeps a new sibling reachable when another server still has the earlier empty group', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const summary = calendar([...periods, ['20261129', '20261130']], filters, today)
+  const soon = { ...fest('soon'), eventstartdate: '20261129', eventenddate: '20261130' }
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v2', summary, hasMore: false,
+  }))
+  await act(async () => loadButton(1).click())
+  const stale = { items: [], version: 'v1', summary: calendar(periods, filters, today), hasMore: false }
+  for (let i = 0; i < 4; i++) fetchMock.mockResolvedValueOnce(Response.json(stale))
+  await act(async () => loadButton(2).click())
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2).textContent).toBe('다시 시도하기')
+  fetchMock.mockResolvedValueOnce(Response.json(stale))
+  fetchMock.mockResolvedValueOnce(Response.json({ items: [soon], version: 'v2', summary, hasMore: false }))
+  await act(async () => loadButton(2).click())
+  expect(cards().filter(title => title === 'soon')).toHaveLength(1)
+  expect(loadButton(2)).toBeNull()
+})
+
+it('can read beyond the preview when a provider restores a previous snapshot', async () => {
+  await openTwoGroups()
+  await expand('v2', ['end-4'])
+  const ongoing = (title: string) => ({ ...fest(title), eventenddate: '20261210' })
+  for (const [page, hasMore] of [[0, true], [1, false]] as const) {
+    const titles = page ? ['now-4'] : ['now-0', 'now-1', 'now-2', 'now-3']
+    fetchMock.mockResolvedValueOnce(Response.json({ items: titles.map(ongoing), version: 'v1', hasMore }))
+  }
+  await act(async () => loadButton(1).click())
+  expect(cards()).toContain('now-4')
+  expect(loadButton(1)).toBeNull()
 })

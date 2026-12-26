@@ -6,6 +6,8 @@ information and source links.
 
 1. Filter the merged regional snapshot before pagination. Use one KST day,
    inclusive overlaps and the same query rules on the page and its feed.
+   Anchor the shared browser clock to the server timestamp at hydration.
+   Advance it by elapsed time so fast and slow devices agree on midnight.
    Keep the unfiltered API available. Count all days by region and kind.
 2. Pick up to three weekend festivals with images, independent of the list
    date and kind. Prefer those still open on Sunday. Fill any remaining
@@ -23,6 +25,13 @@ information and source links.
    Include the KST day in the list version. If a request spans midnight,
    replay the group from page one with the shared ID check, even when the
    regional order has not changed.
+   Each grouped response carries the complete filtered calendar. When
+   the snapshot changes, update the counts and let readers check other
+   nonempty groups from page one, even if they were empty or exhausted.
+   Keep expanded rows and source credits while filtering out repeated IDs.
+   A conflicting first page with no new rows or further pages cannot
+   withdraw the group being reopened. Pause after bounded retries.
+   Follow a restored version when it offers more rows.
 4. Keep the sticky controls and detail order (image, status, title, facts,
    actions and overview). Verify independent expansion, retry and KST
    rollover. Check that the first group and at least the start of its first

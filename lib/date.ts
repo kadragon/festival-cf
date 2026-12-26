@@ -3,8 +3,8 @@
 // date lag KST by a day between 00:00 and 09:00 KST.
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000
 
-function kstWallClockAsUtc(): Date {
-  return new Date(Date.now() + KST_OFFSET_MS)
+function kstWallClockAsUtc(now = Date.now()): Date {
+  return new Date(now + KST_OFFSET_MS)
 }
 
 function toYmd(d: Date): string {
@@ -17,8 +17,8 @@ function addDays(d: Date, days: number): Date {
   return next
 }
 
-export function todayStr(): string {
-  return toYmd(kstWallClockAsUtc())
+export function todayStr(now = Date.now()): string {
+  return toYmd(kstWallClockAsUtc(now))
 }
 
 /** The KST date `days` from today. Negative values go back. */

@@ -36,7 +36,8 @@ async function open(openedAt: string) {
   document.documentElement.innerHTML = renderToString(layout).replace(/^<html[^>]*>|<\/html>$/g, '')
   document.documentElement.lang = 'ko'
   expect(headerText()).toContain('12월 31일 목요일')
-  vi.setSystemTime(openedAt)
+  // Loading advances both the wall clock and the monotonic navigation clock.
+  vi.advanceTimersByTime(Date.parse(openedAt) - Date.parse(BEFORE_MIDNIGHT))
   await act(async () => { root = hydrateRoot(document, layout, { onRecoverableError }) })
 }
 
