@@ -4,6 +4,8 @@
 
 ## 로컬 개발
 
+Node.js 22.x (minimum 22.19.0) · pnpm 11.0.3
+
 ```bash
 # 1. 의존성 설치
 pnpm install
@@ -35,13 +37,13 @@ pnpm preview
 GitHub 저장소를 Cloudflare Workers Builds에 연결:
 
 - **Build command**: `pnpm run build:worker`
-- **Node version**: `20` (`NODE_VERSION=20` 환경변수)
+- **Node version**: `NODE_VERSION=22` (minimum 22.19.0)
 
 push → 자동 빌드 및 배포.
 
 수동 배포:
 ```bash
-pnpm deploy
+pnpm run deploy
 ```
 
 ## 기술 스택
