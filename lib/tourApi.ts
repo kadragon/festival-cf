@@ -43,14 +43,13 @@ const load = (id: SourceId) => {
 }
 
 /**
- * Changes when an event moves, so the client knows that its page offsets no
- * longer fit, or when a field that FestivalCard shows is corrected, so it knows
- * that its loaded cards are out of date.
+ * Group offsets can shift at KST midnight even if the regional order and
+ * card fields are unchanged. Use the same day that determined membership.
  */
-function listVersion(items: FestivalItem[]): string {
+function listVersion(items: FestivalItem[], today: string): string {
   const cards = items.map(it =>
     [it.contentid, it.title, it.addr1, it.eventstartdate, it.eventenddate, it.firstimage, it.imageWhole, it.kind, it.areacode, it.sigungucode])
-  return createHash('sha256').update(JSON.stringify(cards)).digest('hex').slice(0, 12)
+  return createHash('sha256').update(JSON.stringify([today, cards])).digest('hex').slice(0, 12)
 }
 
 // TourAPI snapshots keep the two address lines as the source sent them.
@@ -80,7 +79,7 @@ export async function fetchFestivals(area: string) {
   const items = current.filter(it => !region || it.areacode === region)
   const sources: SourceStatus[] = results.map(({ items: _, ...status }) => status)
   const ordered = orderFestivals(items, today, PAGE_SIZE)
-  return { items: ordered, sources, today, version: listVersion(ordered) }
+  return { items: ordered, sources, today, version: listVersion(ordered, today) }
 }
 
 /** The answer of GET /api/festivals, which the festival feed reads in the browser. */
