@@ -453,3 +453,48 @@ it('can read beyond the preview when a provider restores a previous snapshot', a
   expect(cards()).toContain('now-4')
   expect(loadButton(1)).toBeNull()
 })
+
+it('hides the empty notice at zero total when earlier cards remain', async () => {
+  await open('v1', ['a'], true)
+  const today = '20261128'
+  const summary = calendar([], readFilters(new URLSearchParams(), today), today)
+  fetchMock.mockResolvedValueOnce(Response.json({ items: [], version: 'v2', summary, hasMore: false }))
+  await expand('v2', [])
+  expect(host.querySelector('.summary')?.textContent).toContain('0건')
+  expect(cards()).toEqual(['a'])
+  expect(host.textContent).not.toContain('조건에 맞는 행사가 없습니다')
+})
+
+it('shows the empty notice at zero total without cards', async () => {
+  await open('v1', [], false)
+  expect(host.textContent).toContain('조건에 맞는 행사가 없습니다')
+})
+
+it.each([true, false])('preserves focus on cross-group replay (button still focused: %s)', async focused => {
+  const dates: Record<string, [string, string]> = { moved: ['20261128', '20261210'] }
+  for (let i = 0; i < 5; i++) dates[`end-${i}`] = ['20261128', '20261129']
+  await stayOpen('2026-11-28T12:00:00+09:00', '2026-11-29T12:00:00+09:00', dates)
+  const original = host.querySelector<HTMLAnchorElement>('a[href="/festivals/moved"]')!
+  const today = '20261128'
+  dates.moved[0] = '20261129'
+  const summary = calendar(Object.values(dates), readFilters(new URLSearchParams(), today), today)
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [fest('end-4')], version: 'v2', summary, hasMore: false,
+  }))
+  await act(async () => loadButton().click())
+  const button = loadButton(2)
+  button.focus()
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('moved'), eventstartdate: '20261129', eventenddate: '20261210' }],
+    version: 'v2', summary, hasMore: false,
+  }))
+  await act(async () => {
+    button.click()
+    if (!focused) original.focus()
+  })
+  expect(sections()).toHaveLength(2)
+  expect([...host.querySelectorAll('a[href="/festivals/moved"]')]).toEqual([original])
+  const reload = host.querySelector('[role=status] a')
+  expect(reload?.textContent).toBe('새 목록 받기')
+  expect(document.activeElement === (focused ? reload : original)).toBe(true)
+})

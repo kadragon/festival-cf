@@ -123,6 +123,7 @@ function FestivalList({
   )
   const allSources = shownSources([...sources, ...laterSources])
 
+  const reloadLink = useRef<HTMLAnchorElement>(null)
   const sequence = useRef(0)
   const version = mixed?.version ?? initialVersion
   async function nextPage(index: number, expected?: string) {
@@ -151,7 +152,7 @@ function FestivalList({
           {mixed && (
             <p role="status" className="mb-4 text-sm text-ink-soft">
               목록이 바뀌었습니다. 기존 행사는 유지하고 행사 수는 새 목록 기준으로 표시합니다.{' '}
-              <a className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
+              <a ref={reloadLink} className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
             </p>
           )}
           <p className="summary" role="status">
@@ -166,7 +167,7 @@ function FestivalList({
               <EventGroup key={GROUPS[index]} title={GROUPS[index]} items={items} today={today}
                 count={count} initialHasMore={sections.pages[index].hasMore}
                 changedDay={changedDay} restart={stale ? version : undefined}
-                next={expected => nextPage(index, expected)} />
+                reloadLink={reloadLink} next={expected => nextPage(index, expected)} />
             )
           })}
           {changedDay && summary.counts.some((count, index) => count > groups[index].length) && (
@@ -174,7 +175,7 @@ function FestivalList({
               날짜가 바뀌었습니다. <a className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
             </p>
           )}
-          {!summary.total && (
+          {!summary.total && groups.every(group => !group.length) && (
             <div className="py-16 text-center">
               <h2>조건에 맞는 행사가 없습니다</h2>
               <p className="my-4">날짜나 지역을 넓혀 보세요.</p>
@@ -196,10 +197,11 @@ interface GroupProps {
   initialHasMore: boolean
   changedDay: boolean
   restart?: string
+  reloadLink: React.RefObject<HTMLAnchorElement | null>
   next: ReturnType<typeof createFestivalFeeds>[number]['next']
 }
 
-function EventGroup({ title, items, today, count, initialHasMore, changedDay, restart, next }: GroupProps) {
+function EventGroup({ title, items, today, count, initialHasMore, changedDay, restart, reloadLink, next }: GroupProps) {
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -226,7 +228,11 @@ function EventGroup({ title, items, today, count, initialHasMore, changedDay, re
       }
       if (document.activeElement === button) {
         if (step.items.length) focusId.current = step.items[0].contentid
-        else if (!step.hasMore) list.current?.querySelector<HTMLAnchorElement>('a:last-child')?.focus()
+        else if (!step.hasMore) {
+          const last = list.current?.querySelector<HTMLAnchorElement>('a:last-child')
+          const target = last ?? reloadLink.current
+          target?.focus()
+        }
       }
       setHasMore(step.hasMore)
       setFailed(step.paused)
