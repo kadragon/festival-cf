@@ -10,13 +10,20 @@ information and source links.
 2. Pick up to three weekend festivals with images, independent of the list
    date and kind. Prefer those still open on Sunday. Fill any remaining
    positions with Saturday endings. Sort by earliest end within each set.
-   Use equal portrait slots on desktop and a swipeable portrait rail with
-   a glimpse of the next slide on mobile. Keep whole images unobscured.
+   Align the desktop rail with the headline and filters. Give each lead
+   equal space with a compact portrait on the left and event details on
+   the right. Stack details below the art when three leads share a tablet
+   screen. On mobile, put the details below each swipeable portrait and
+   leave the next slide in view. Keep whole images unobscured.
 3. Show four events per nonempty group initially (two desktop rows). Each
    group button fetches up to 20 more in that group. Keep independent
    offsets and retries, but share duplicate detection, notices and credits.
    Totals and the calendar count the complete filtered snapshot. Reclassify
    loaded events locally at midnight and refresh before using new offsets.
+   Include the KST day in the list version. If a request spans midnight,
+   replay the group from page one with the shared ID check, even when the
+   regional order has not changed.
 4. Keep the sticky controls and detail order (image, status, title, facts,
-   actions and overview). Verify independent expansion, retry, KST rollover
-   and the first-screen date controls at 1280 × 1000 and 390 × 844.
+   actions and overview). Verify independent expansion, retry and KST
+   rollover. Check that the first group and at least the start of its first
+   event appear above the fold at 1280 × 1000 and 390 × 844.

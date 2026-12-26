@@ -1,4 +1,6 @@
+import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFestivalFeeds } from './festivalFeed'
 import {
   eventRow, festivalRow, fetchMock, kcisaRow, kcisaXml, kopisRow, kopisXml, resetServer, standardJson, stubServer, tourJson, tourRow,
 } from './sources/testing'
@@ -126,7 +128,35 @@ describe('fetchFestivals', () => {
     await expect((await api({})).fetchFestivals('')).rejects.toThrow('No event source')
   })
 
-  it('changes the list version only when the events change', async () => {
+  it('recovers shifted group rows once when a request crosses KST midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-26T23:59:59+09:00'))
+    const rows = Array.from({ length: 10 }, (_, i) => item({
+      contentid: `tour-${i}`, title: String(i), sources: ['tour'],
+      eventstartdate: i < 2 ? '20261227' : '20261228', eventenddate: '20270101',
+    }))
+    storeSnapshot('tour', rows)
+    for (const id of ['fstvl', 'kcisa', 'kopis', 'event'] as const) storeSnapshot(id, [])
+    const { fetchFestivals } = await api()
+    const { GET } = await import('@/app/api/festivals/route')
+    const before = await fetchFestivals('')
+    const preview = before.items.slice(0, 4)
+    const feed = createFestivalFeeds({ query: 'date=all', items: preview, version: before.version })[2]
+    vi.stubGlobal('fetch', (url: string) => {
+      vi.setSystemTime(new Date('2026-12-27T00:00:00+09:00'))
+      return GET(new NextRequest(new URL(url, 'https://example.org')))
+    })
+
+    const shown = [...preview]
+    for (let i = 0; i < 3; i++) {
+      const step = await feed.next()
+      shown.push(...step.items)
+      if (!step.hasMore) break
+    }
+    expect((await fetchFestivals('')).items).toEqual(before.items)
+    expect(shown.map(it => it.contentid).sort()).toEqual(rows.map(it => it.contentid))
+  })
+
+  it('changes the list version within a day when the events change', async () => {
     const { fetchFestivals } = await api()
     const { version } = await fetchFestivals('')
     expect((await fetchFestivals('')).version).toBe(version)
