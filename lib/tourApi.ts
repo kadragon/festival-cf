@@ -8,7 +8,7 @@ import { parseEventId } from './sources/ids'
 import { kcisa, KCISA_END } from './sources/kcisa'
 import { kopis } from './sources/kopis'
 import { event, fstvl, isYearRound } from './sources/standard'
-import { tour } from './sources/tour'
+import { tour, tourLocation } from './sources/tour'
 import { 
   SOURCE_IDS, type FestivalDetail, type FestivalItem, type SourceAdapter, type SourceId, type SourceItem,
 } from './sources/types'
@@ -53,9 +53,14 @@ function listVersion(items: FestivalItem[]): string {
   return createHash('sha256').update(JSON.stringify(cards)).digest('hex').slice(0, 12)
 }
 
+// TourAPI snapshots keep the two address lines as the source sent them.
+function fromSnapshot(row: SourceItem): SourceItem {
+  return row.sources[0] === 'tour' ? { ...row, ...tourLocation(row) } : row
+}
+
 // Standard data rows carry their detail, which the list does not need.
 function listFields(source: SourceItem): FestivalItem {
-  const { overview: _o, homepage: _h, price: _p, playtime: _t, age: _a, organizer: _r, booking: _b, ...fields } = source
+  const { overview: _o, homepage: _h, price: _p, playtime: _t, age: _a, organizer: _r, booking: _b, ...fields } = fromSnapshot(source)
   return fields
 }
 
@@ -125,6 +130,6 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
     const stored = await findStored(id.source, contentid)
     if (!stored) throw err
     console.warn('[tourApi] detail unavailable, using the stored row:', err instanceof Error ? err.message : 'unknown')
-    return { state: 'found', detail: toDetail(stored.item), storedAt: new Date(stored.collectedAt).toISOString() }
+    return { state: 'found', detail: toDetail(fromSnapshot(stored.item)), storedAt: new Date(stored.collectedAt).toISOString() }
   }
 }
