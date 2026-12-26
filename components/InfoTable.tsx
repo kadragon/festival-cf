@@ -1,4 +1,4 @@
-import { ExternalLink, Phone, MapPin, Clock, Star, Ticket, User } from 'lucide-react'
+import { ExternalLink, MapPin, Ticket } from 'lucide-react'
 import { type FestivalDetail } from '@/lib/tourApi'
 import { formatDate } from '@/lib/date'
 
@@ -6,20 +6,13 @@ interface Props {
   common: FestivalDetail
 }
 
-function Row({ label, value, icon: Icon }: { label: string; value: string; icon?: React.ElementType }) {
+function Row({ label, value }: { label: string; value: string }) {
   if (!value) return null
   return (
-    <div className="flex gap-3 border-b border-line py-3 last:border-0">
-      {Icon ? (
-        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-vermilion/70" />
-      ) : (
-        <span className="mt-0.5 h-4 w-4 shrink-0" />
-      )}
-      <div className="min-w-0">
-        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-soft">{label}</p>
-        <p className="mt-0.5 break-words font-serif text-sm text-ink">{value}</p>
-      </div>
-    </div>
+    <>
+      <dt className="text-ink-soft">{label}</dt>
+      <dd className="font-semibold">{value}</dd>
+    </>
   )
 }
 
@@ -30,33 +23,29 @@ export default function InfoTable({ common }: Props) {
       : null
 
   return (
-    <div className="rounded-md border-2 border-ink/20 bg-card p-4 shadow-[4px_5px_0_rgba(33,26,16,0.14)] lg:sticky lg:top-24">
-      <h2 className="mb-2 border-b-2 border-ink pb-2 font-display text-lg text-ink">행사 정보</h2>
-      <div>
+    <div>
+      <h2 className="sr-only">행사 정보</h2>
+      <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-2">
         {common.eventstartdate && (
-          <Row
-            label="기간"
-            value={`${formatDate(common.eventstartdate)} — ${formatDate(common.eventenddate)}`}
-            icon={Clock}
-          />
+          <Row label="기간" value={`${formatDate(common.eventstartdate)} — ${formatDate(common.eventenddate)}`} />
         )}
-        <Row label="행사장" value={common.addr2} icon={MapPin} />
-        <Row label="주소" value={common.addr1} icon={MapPin} />
-        <Row label="시간" value={common.playtime} icon={Clock} />
-        <Row label="관람 연령" value={common.age} icon={User} />
-        <Row label="이용 요금" value={common.price} icon={Star} />
-        <Row label="예매" value={common.booking.filter(it => !it.url).map(it => it.name).join(', ')} icon={Ticket} />
-        <Row label="주최" value={common.organizer} icon={User} />
-        <Row label="문의" value={common.tel} icon={Phone} />
-      </div>
+        <Row label="시간" value={common.playtime} />
+        <Row label="행사장" value={common.addr2} />
+        <Row label="주소" value={common.addr1} />
+        <Row label="이용 요금" value={common.price} />
+        <Row label="관람 연령" value={common.age} />
+        <Row label="예매" value={common.booking.filter(it => !it.url).map(it => it.name).join(', ')} />
+        <Row label="주최" value={common.organizer} />
+        <Row label="문의" value={common.tel} />
+      </dl>
 
-      <div className="mt-3 space-y-2">
+      <div className="mt-5 flex flex-wrap gap-2">
         {mapUrl && (
           <a
             href={mapUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-2 rounded-md border-2 border-ink/20 py-2.5 font-mono text-xs font-bold uppercase tracking-wide text-ink-soft transition hover:border-ink hover:text-ink"
+            className="action"
           >
             <MapPin className="h-4 w-4" />
             지도에서 보기
@@ -68,7 +57,7 @@ export default function InfoTable({ common }: Props) {
             href={it.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-2 rounded-md border-2 border-ink/20 py-2.5 font-mono text-xs font-bold uppercase tracking-wide text-ink-soft transition hover:border-ink hover:text-ink"
+            className="action"
           >
             <Ticket className="h-4 w-4" />
             {it.name}
@@ -79,7 +68,7 @@ export default function InfoTable({ common }: Props) {
             href={common.homepage}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-2 rounded-md border-2 border-ink bg-vermilion py-2.5 font-mono text-xs font-bold uppercase tracking-wide text-paper shadow-[3px_3px_0_var(--color-ink)] transition hover:bg-vermilion-deep"
+            className="action primary"
           >
             <ExternalLink className="h-4 w-4" />
             공식 홈페이지

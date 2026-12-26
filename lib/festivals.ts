@@ -1,26 +1,6 @@
-import { todayStr, weekendRange } from './date'
+import { regionFromQuery } from './areaCodes'
+import { offsetDay, weekendRange } from './date'
 import type { FestivalItem } from './sources/types'
-
-/** Cards sent with the page for the weekend filter. */
-const WEEKEND_LIMIT = 100
-
-interface FestivalTiers {
-  ongoing: FestivalItem[]
-  thisWeekend: FestivalItem[]
-  upcoming: FestivalItem[]
-}
-
-/** What the home page shows before any scrolling. */
-export interface FestivalSections extends FestivalTiers {
-  /** The KST day that the tiers were cut for. */
-  today: string
-  weekend: { saturday: string; sunday: string }
-  weekendVisitItems: FestivalItem[]
-  /** Every event open this weekend, including those beyond weekendVisitItems. */
-  weekendVisitCount: number
-  /** How many of those are still open on Sunday. */
-  sundayVisitCount: number
-}
 
 function isValidYmd(s: string): boolean {
   if (!/^\d{8}$/.test(s)) return false
@@ -56,64 +36,98 @@ export function orderFestivals(items: FestivalItem[], today: string, pageSize: n
   return [...lead, ...sorted.filter(it => !first.has(it))]
 }
 
-function splitFestivalTiers(
-  items: FestivalItem[],
-  today: string,
-  weekend: { saturday: string; sunday: string }
-): FestivalTiers {
-  const future = items.filter(it => it.eventstartdate > today)
-  const startsOnWeekend = (it: FestivalItem) =>
-    it.eventstartdate >= weekend.saturday && it.eventstartdate <= weekend.sunday
+export const DATES = { today: '오늘', weekend: '이번 주말', next: '다음 주', all: '전체 일정' }
+export const KINDS = { all: '전체', festival: '축제', performance: '공연' }
+export const GROUPS = ['이번 주말이 마지막', '지금 열리는 중', '곧 시작'] as const
+
+export interface Filters {
+  area: string
+  date: keyof typeof DATES
+  day: string
+  kind: keyof typeof KINDS
+}
+
+export function readFilters(query: URLSearchParams, today: string): Filters {
+  const date = query.get('date')
+  const day = query.get('day') ?? ''
+  const kind = query.get('kind')
   return {
-    ongoing: items.filter(it => it.eventstartdate <= today),
-    thisWeekend: future.filter(startsOnWeekend),
-    upcoming: future.filter(it => !startsOnWeekend(it)),
+    area: regionFromQuery(query.get('area') ?? ''),
+    date: date === 'today' || date === 'next' || date === 'all' ? date : 'weekend',
+    day: isValidYmd(day) && day >= today && day <= offsetDay(today, 13) ? day : '',
+    kind: kind === 'festival' || kind === 'performance' ? kind : 'all',
   }
 }
 
-// Capture the tier cutoffs before fetching. The visit window uses the week
-// when the list arrives, which can differ across Sunday midnight in KST.
-export function createFestivalClassifier() {
-  const today = todayStr()
-  const tierWeekend = weekendRange()
+export function filterParams({ area, date, day, kind }: Filters) {
+  const params = new URLSearchParams()
+  if (area) params.set('area', area)
+  params.set('date', date)
+  if (day) params.set('day', day)
+  if (kind !== 'all') params.set('kind', kind)
+  return params
+}
 
-  // The visit list draws on `all` of the region's events. Both lists come from
-  // fetchFestivals, which has already left out invalid dates, ended events and
-  // repeated IDs.
-  return (firstPage: FestivalItem[], all: FestivalItem[]): FestivalSections => {
-    const tiers = splitFestivalTiers(firstPage, today, tierWeekend)
-    const weekend = weekendRange()
-    // Once Saturday has passed, an event must still be open today.
-    const from = weekend.saturday > today ? weekend.saturday : today
-    const visits = all.filter(it => it.eventstartdate <= weekend.sunday && it.eventenddate >= from)
-    return {
-      ...tiers,
-      today,
-      weekend,
-      weekendVisitItems: visits.slice(0, WEEKEND_LIMIT),
-      weekendVisitCount: visits.length,
-      sundayVisitCount: visits.filter(it => it.eventenddate >= weekend.sunday).length,
+export function dateRange({ date, day }: Filters, today: string) {
+  if (day) return { from: day, to: day }
+  const { saturday, sunday } = weekendRange(today)
+  switch (date) {
+    case 'today': return { from: today, to: today }
+    case 'weekend': return { from: saturday > today ? saturday : today, to: sunday }
+    case 'next': return { from: offsetDay(sunday, 1), to: offsetDay(sunday, 7) }
+    case 'all': return { from: today, to: '' }
+  }
+}
+
+type Period = Pick<FestivalItem, 'eventstartdate' | 'eventenddate'>
+
+export function overlaps(it: Period, { from, to }: ReturnType<typeof dateRange>) {
+  return it.eventenddate >= from && (!to || it.eventstartdate <= to)
+}
+
+function groupOf(it: Period, today: string, weekend: ReturnType<typeof weekendRange>) {
+  if (it.eventstartdate > today) return 2
+  return it.eventenddate >= weekend.saturday && it.eventenddate <= weekend.sunday ? 0 : 1
+}
+
+function byEnd(a: FestivalItem, b: FestivalItem) {
+  return a.eventenddate.localeCompare(b.eventenddate)
+}
+
+export function groupEvents(items: FestivalItem[], today: string) {
+  const weekend = weekendRange(today)
+  const groups: FestivalItem[][] = [[], [], []]
+  for (const it of items) groups[groupOf(it, today, weekend)].push(it)
+  groups[0].sort(byEnd)
+  groups[1].sort(byEnd)
+  groups[2].sort((a, b) => a.eventstartdate.localeCompare(b.eventstartdate) || byEnd(a, b))
+  return groups
+}
+
+/** Called before paging, with every eligible event in the chosen region. */
+export function schedule(items: FestivalItem[], filters: Filters, today: string) {
+  const weekend = dateRange({ ...filters, date: 'weekend', day: '' }, today)
+  const leads = items.filter(it => it.kind === 'festival' && it.firstimage && overlaps(it, weekend))
+    .sort(byEnd).slice(0, 3)
+  const regional = items.filter(it => filters.kind === 'all' || it.kind === filters.kind)
+  const range = dateRange(filters, today)
+  const matches = groupEvents(regional.filter(it => overlaps(it, range)), today).flat()
+  // Only dates travel beyond page one, so counts can roll over while a tab stays open.
+  const periods = regional.map(it => [it.eventstartdate, it.eventenddate] as const)
+  return { matches, leads, periods }
+}
+
+export function calendar(periods: ReturnType<typeof schedule>['periods'], filters: Filters, today: string) {
+  const range = dateRange(filters, today)
+  const weekend = weekendRange(today)
+  const counts = [0, 0, 0]
+  const days = Array.from({ length: 14 }, (_, i) => ({ day: offsetDay(today, i), count: 0 }))
+  for (const [eventstartdate, eventenddate] of periods) {
+    const it = { eventstartdate, eventenddate }
+    if (overlaps(it, range)) counts[groupOf(it, today, weekend)]++
+    for (const entry of days) {
+      if (eventstartdate <= entry.day && eventenddate >= entry.day) entry.count++
     }
   }
-}
-
-export const stillOpen = (items: FestivalItem[], today: string) => items.filter(it => it.eventenddate >= today)
-
-/**
- * The sections of a page that stayed open until `today`. Returns no visits once
- * the week has changed, because the page holds only those of its own weekend.
- */
-export function sectionsOn(sections: FestivalSections, today: string): FestivalSections {
-  if (today === sections.today) return sections
-  const { ongoing, thisWeekend, upcoming, weekendVisitItems, weekendVisitCount, sundayVisitCount } = sections
-  const weekend = weekendRange(today)
-  const sameWeekend = weekend.sunday === sections.weekend.sunday
-  return {
-    ...splitFestivalTiers(stillOpen([...ongoing, ...thisWeekend, ...upcoming], today), today, weekend),
-    today,
-    weekend,
-    weekendVisitItems: sameWeekend ? stillOpen(weekendVisitItems, today) : [],
-    weekendVisitCount: !sameWeekend ? 0 : today === weekend.sunday ? sundayVisitCount : weekendVisitCount,
-    sundayVisitCount: sameWeekend ? sundayVisitCount : 0,
-  }
+  return { days, counts, total: counts.reduce((a, b) => a + b), range }
 }

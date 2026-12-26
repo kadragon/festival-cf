@@ -14,7 +14,7 @@ export default function SourceNotice({ sources }: Props) {
   if (!stale.length && !missing.length && !cut.length) return null
 
   return (
-    <div role="status" className="mb-8 border-l-4 border-marigold bg-card px-4 py-3 font-serif text-sm leading-relaxed text-ink-soft">
+    <div role="status" className="mb-5 border-l-4 border-vermilion bg-tint px-4 py-3 text-sm leading-relaxed text-ink-soft">
       {stale.map(it => (
         <p key={it.id}>
           {SOURCES[it.id].name}: 새 정보를 받지 못해 {formatKstTime(it.collectedAt!)}에 받은 오래된 정보를 보여 드립니다.

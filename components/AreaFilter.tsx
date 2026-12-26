@@ -1,34 +1,82 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
-import { AREA_CODES, regionFromQuery } from '@/lib/areaCodes'
+import { useLayoutEffect, useOptimistic, useRef, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { AREA_CODES } from '@/lib/areaCodes'
+import { cn } from '@/lib/cn'
+import { weekday } from '@/lib/date'
+import { DATES, KINDS, dateRange, filterParams, type Filters } from '@/lib/festivals'
 
-export default function AreaFilter() {
+interface Props {
+  filters: Filters
+  today: string
+  days: { day: string; count: number }[]
+}
+
+export default function AreaFilter({ filters, today, days }: Props) {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const current = regionFromQuery(searchParams.get('area') ?? '')
+  const anchor = useRef<HTMLDivElement>(null)
+  const returnToResults = useRef(false)
+  const [pending, startTransition] = useTransition()
+  const [selected, setSelected] = useOptimistic(filters)
+  const { from, to } = dateRange(selected, today)
 
-  function select(code: string) {
-    const params = new URLSearchParams()
-    if (code) params.set('area', code)
-    router.push(params.size ? `/?${params}` : '/')
+  // A sticky element's own position no longer tells us where the results begin.
+  useLayoutEffect(() => {
+    if (pending || !returnToResults.current) return
+    returnToResults.current = false
+    anchor.current?.scrollIntoView({ block: 'start' })
+  }, [pending, filters])
+
+  function select(change: Partial<Filters>) {
+    const next = { ...selected, ...change }
+    returnToResults.current = (anchor.current?.getBoundingClientRect().top ?? 0) < 0
+    startTransition(() => {
+      setSelected(next)
+      router.push(`/?${filterParams(next)}`, { scroll: false })
+    })
   }
 
   return (
-    <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-0.5">
-      {AREA_CODES.map((a) => (
-        <button
-          key={a.code}
-          onClick={() => select(a.code)}
-          className={`shrink-0 border-2 px-3.5 py-1 font-mono text-[12px] font-bold uppercase tracking-wide transition-all duration-200 ${
-            current === a.code
-              ? 'border-ink bg-ink text-paper shadow-[2px_2px_0_var(--color-vermilion)]'
-              : 'border-ink/20 bg-card text-ink-soft hover:border-ink hover:text-ink'
-          }`}
-        >
-          {a.name}
-        </button>
-      ))}
-    </div>
+    <>
+      <div ref={anchor} />
+      <div className="filters" aria-busy={pending}>
+        <div className="wrap filter-layout">
+          <div className="presets" role="group" aria-label="기간">
+            {(Object.keys(DATES) as Filters['date'][]).map(date => (
+              <button key={date} className="chip" aria-pressed={!selected.day && selected.date === date}
+                onClick={() => select({ date, day: '' })}>{DATES[date]}</button>
+            ))}
+          </div>
+          <div className="days" role="group" aria-label="날짜별 행사 수">
+            {days.map(({ day, count }) => (
+              <button key={day} aria-pressed={selected.day === day}
+                aria-label={`${Number(day.slice(4, 6))}월 ${Number(day.slice(6))}일 ${weekday(day)}요일 ${count}건`}
+                className={cn(weekday(day) === '일' && 'sunday', to && day >= from && day <= to && 'in-range')}
+                onClick={() => select({ day: selected.day === day ? '' : day })}>
+                {weekday(day)}<b>{Number(day.slice(6))}</b>{count}건
+              </button>
+            ))}
+          </div>
+          <div className="regions" role="group" aria-label="지역">
+            {AREA_CODES.map(({ code, name }) => (
+              <button key={code} aria-pressed={selected.area === code} onClick={() => select({ area: code })}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <select aria-label="지역" value={selected.area} onChange={e => select({ area: e.target.value })}>
+            {AREA_CODES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+          </select>
+          <div className="kinds" role="group" aria-label="행사 종류">
+            {(Object.keys(KINDS) as Filters['kind'][]).map(kind => (
+              <button key={kind} aria-pressed={selected.kind === kind} onClick={() => select({ kind })}>
+                {KINDS[kind]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
   )
 }

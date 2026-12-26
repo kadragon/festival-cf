@@ -2,10 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import AreaFilter from './AreaFilter'
 
-let query = ''
+import { readFilters } from '@/lib/festivals'
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(query),
 }))
 
 it.each([
@@ -13,9 +12,12 @@ it.each([
   ['a supported region', 'area=부산', '부산'],
   ['no region', '', '전국'],
 ])('highlights only the listed region for %s', (_, search, expected) => {
-  query = search
-  const buttons = renderToStaticMarkup(<AreaFilter />).matchAll(/<button class="([^"]*)">([^<]*)</g)
-  const highlighted = [...buttons].filter(([, classes]) => classes.split(' ').includes('bg-ink'))
+  const today = '20261226'
+  const filters = readFilters(new URLSearchParams(search), today)
+  const html = renderToStaticMarkup(<AreaFilter filters={filters} today={today} days={[]} />)
+  const regions = html.split('class="regions"')[1].split('</div>')[0]
+  const highlighted = [...regions.matchAll(/<button aria-pressed="true">([^<]*)</g)]
 
-  expect(highlighted.map(([, , name]) => name)).toEqual([expected])
+  expect(highlighted.map(([, name]) => name)).toEqual([expected])
+  expect(html.match(/<option /g)).toHaveLength(17)
 })

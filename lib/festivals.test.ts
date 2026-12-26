@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { item, type FestivalItem } from './sources/types'
 import { todayStr } from './date'
-import { createFestivalClassifier, filterEligibleFestivals, orderFestivals } from './festivals'
+import { calendar, filterEligibleFestivals, filterParams, orderFestivals, readFilters, schedule } from './festivals'
 
 const SAT = '20261128'
 const SUN = '20261129'
@@ -17,7 +17,7 @@ const ids = (items: FestivalItem[]) => items.map((it) => it.contentid)
 /** Classify a list that fits on the first page, after the date check that fetchFestivals applies. */
 function classifyAll(items: FestivalItem[]) {
   const listed = filterEligibleFestivals(items, todayStr())
-  return createFestivalClassifier()(listed, listed)
+  return schedule(listed, readFilters(new URLSearchParams(), todayStr()), todayStr())
 }
 
 afterEach(() => {
@@ -30,7 +30,7 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
   })
 
   function visits(items: FestivalItem[]) {
-    return classifyAll(items).weekendVisitItems
+    return classifyAll(items).matches
   }
 
   it('includes a Thursday-to-Saturday festival', () => {
@@ -54,9 +54,9 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
     ]
     expect(ids(visits(items))).toEqual([
       'sat-only',
+      'long',
       'sun-only',
       'starts-sun',
-      'long',
     ])
   })
 
@@ -68,8 +68,8 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
     const items = [fest('ended-sat', '20261127', '20261128'), fest('ends-sun', '20261127', '20261129')]
     vi.setSystemTime(new Date('2026-11-29T00:00:00+09:00'))
     const sections = classifyAll(items)
-    expect(ids(sections.weekendVisitItems)).toEqual(['ends-sun'])
-    expect(sections.weekend).toEqual({ saturday: SAT, sunday: SUN })
+    expect(ids(sections.matches)).toEqual(['ends-sun'])
+
   })
 })
 
@@ -89,95 +89,56 @@ it('leaves out incomplete, invalid and expired dates', () => {
     fest('later', '20261201', '20261202'),
   ]
   expect(ids(filterEligibleFestivals(items, SAT))).toEqual(['today', 'tomorrow', 'later'])
-  vi.useFakeTimers({ now: new Date('2026-11-28T00:00:00+09:00') })
-  const tiers = classifyAll(items)
-  expect(ids(tiers.ongoing)).toEqual(['today'])
-  expect(ids(tiers.thisWeekend)).toEqual(['tomorrow'])
-  expect(ids(tiers.upcoming)).toEqual(['later'])
 })
 
-describe('first-page festival sections', () => {
-  it('keeps source order in the visit list, whatever the tiers', () => {
-    vi.useFakeTimers({ now: new Date('2026-11-27T12:00:00+09:00') })
-    const items = [fest('a', '20261127', '20261127'), fest('b', SAT, SUN), fest('c', '20261127', SAT), fest('d', SUN, SUN)]
-    const sections = classifyAll(items)
-    expect(ids(sections.ongoing)).toEqual(['a', 'c'])
-    expect(ids(sections.thisWeekend)).toEqual(['b', 'd'])
-    expect(ids(sections.weekendVisitItems)).toEqual(['b', 'c', 'd'])
-  })
-
-  it('uses the new visit weekend but the original tiers when a fetch crosses into Monday', () => {
-    vi.useFakeTimers({ now: new Date('2026-11-29T23:59:59+09:00') })
-    const classify = createFestivalClassifier()
-    vi.setSystemTime(new Date('2026-11-30T00:00:00+09:00'))
-    const items = [fest('sun', SUN, SUN), fest('next', '20261205', '20261206')]
-    const sections = classify(items, items)
-    expect(ids(sections.ongoing)).toEqual(['sun'])
-    expect(ids(sections.upcoming)).toEqual(['next'])
-    expect(ids(sections.weekendVisitItems)).toEqual(['next'])
-    expect(sections.weekend).toEqual({ saturday: '20261205', sunday: '20261206' })
-  })
-})
-
-describe('weekend-start tier (week of Nov 23-29, 2026)', () => {
+it('counts weekday starts and keeps the next week separate across New Year', () => {
+  const today = '20261231'
   const items = [
-    fest('tue', '20261124', '20261125'),
-    fest('fri', '20261127', SUN),
-    fest('sat', SAT, SAT),
-    fest('sun', SUN, SUN),
-    fest('next-mon', '20261130', '20261201'),
+    fest('countdown', today, '20270101'),
+    fest('sunrise', '20270101', '20270101'),
+    fest('saturday', '20270102', '20270102'),
+    fest('new-year', '20270103', '20270110'),
+    fest('later', '20270104', '20270110'),
+    fest('after', '20270111', '20270112'),
   ]
-
-  function tiersAt(now: string) {
-    vi.useFakeTimers({ now: new Date(now) })
-    const { ongoing, thisWeekend, upcoming } = classifyAll(items)
-    return { ongoing: ids(ongoing), thisWeekend: ids(thisWeekend), upcoming: ids(upcoming) }
-  }
-
-  it('on Monday lists weekday starts as upcoming, not as weekend starts', () => {
-    expect(tiersAt('2026-11-23T00:00:00+09:00')).toEqual({
-      ongoing: [], thisWeekend: ['sat', 'sun'], upcoming: ['tue', 'fri', 'next-mon'],
-    })
-  })
-
-  it('on Friday 23:59 KST still lists Saturday as a weekend start', () => {
-    expect(tiersAt('2026-11-27T23:59:59+09:00')).toEqual({
-      ongoing: ['fri'], thisWeekend: ['sat', 'sun'], upcoming: ['next-mon'],
-    })
-  })
-
-  it('on Saturday lists only Sunday as a weekend start', () => {
-    expect(tiersAt('2026-11-28T00:00:00+09:00')).toEqual({
-      ongoing: ['fri', 'sat'], thisWeekend: ['sun'], upcoming: ['next-mon'],
-    })
-  })
-
-  it('on Sunday has no weekend starts left', () => {
-    expect(tiersAt('2026-11-29T23:59:59+09:00')).toEqual({
-      ongoing: ['fri', 'sun'], thisWeekend: [], upcoming: ['next-mon'],
-    })
-  })
+  const filters = readFilters(new URLSearchParams(), today)
+  const { matches, periods } = schedule(items, filters, today)
+  expect(ids(matches)).toEqual(['saturday', 'new-year'])
+  expect(ids(schedule(items, { ...filters, date: 'next' }, today).matches)).toEqual(['new-year', 'later'])
+  expect(ids(schedule(items, { ...filters, date: 'today' }, today).matches)).toEqual(['countdown'])
+  expect(calendar(periods, filters, today).days.map(d => d.count)).toEqual([1, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0])
 })
 
-describe('year-end boundary (Thu Dec 31, 2026)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00+09:00') })
-  })
+it('uses the current visit weekend after a fetch crosses into Monday', () => {
+  vi.useFakeTimers({ now: new Date('2026-11-29T23:59:59+09:00') })
+  const items = [fest('sun', SUN, SUN), fest('next', '20261205', '20261206')]
+  expect(ids(classifyAll(items).matches)).toEqual(['sun'])
+  vi.setSystemTime(new Date('2026-11-30T00:00:00+09:00'))
+  expect(ids(classifyAll(items).matches)).toEqual(['next'])
+})
 
-  const countdown = fest('countdown', '20261231', '20270101')
-  const sunrise = fest('sunrise', '20270101', '20270101')
-  const saturday = fest('saturday', '20270102', '20270102')
-  const newYear = fest('new-year', '20270103', '20270110')
-  const later = fest('later', '20270104', '20270110')
+it('keeps presets and explicit days in shared URLs and discards invalid selections', () => {
+  const query = new URLSearchParams('area=서울&date=next&day=20261205&kind=festival')
+  expect(filterParams(readFilters(query, SAT)).toString()).toBe(query.toString())
+  for (const day of ['20261131', '20261127', '20261212', 'other']) {
+    expect(readFilters(new URLSearchParams(`date=bad&area=bad&kind=bad&day=${day}`), SAT))
+      .toEqual({ date: 'weekend', day: '', area: '', kind: 'all' })
+  }
+})
 
-  it('classifies events and the weekend across the year change', () => {
-    const sections = classifyAll([countdown, sunrise, saturday, newYear, later])
-    expect(ids(sections.ongoing)).toEqual(['countdown'])
-    expect(ids(sections.thisWeekend)).toEqual(['saturday', 'new-year'])
-    expect(ids(sections.upcoming)).toEqual(['sunrise', 'later'])
-    expect(sections.weekend).toEqual({ saturday: '20270102', sunday: '20270103' })
-    expect(ids(sections.weekendVisitItems)).toEqual(['saturday', 'new-year'])
-  })
+it('selects at most three weekend festival images by end date regardless of the list kind', () => {
+  const poster = (id: string, end: string) => ({ ...fest(id, SAT, end), firstimage: 'image' })
+  const items = [
+    poster('long', '20261231'), poster('third', '20261201'), poster('second', SUN), poster('first', SAT),
+    { ...poster('show', SAT), kind: 'performance' as const }, fest('no-image', SAT, SAT),
+    { ...poster('later', '20261205'), eventstartdate: '20261205' },
+  ]
+  const filters = readFilters(new URLSearchParams('kind=performance'), SAT)
+  const result = schedule(items, filters, SAT)
+  expect(ids(result.leads)).toEqual(['first', 'second', 'third'])
+  expect(ids(result.matches)).toEqual(['show'])
+  expect(schedule(items.slice(3), filters, SAT).leads).toHaveLength(1)
+  expect(schedule(items.slice(4), filters, SAT).leads).toEqual([])
 })
 
 describe('order and weekend visits over the whole list', () => {
@@ -203,11 +164,18 @@ describe('order and weekend visits over the whole list', () => {
     expect(ids(orderFestivals([show, fest('fair', '20261120', '20261231')], SAT, 50))).toEqual(['fair', 'show'])
   })
 
-  it('counts every visit beyond the first page but sends at most 100', () => {
-    vi.useFakeTimers({ now: new Date('2026-11-28T00:00:00+09:00') })
-    const all = many('v', 130, '20261101')
-    const sections = createFestivalClassifier()(all.slice(0, 50), all)
-    expect(sections.weekendVisitItems).toHaveLength(100)
-    expect(sections.weekendVisitCount).toBe(130)
+  it('counts the entire region before filtering and paging, including matches beyond row 100', () => {
+    const all = [...many('v', 130, '20261101'), ...many('later', 10, '20261201')]
+    const filters = readFilters(new URLSearchParams('day=20261201'), SAT)
+    const { matches, periods } = schedule(all, filters, SAT)
+    const summary = calendar(periods, filters, SAT)
+    expect(matches).toHaveLength(140)
+    expect(summary.days.slice(0, 4).map(d => d.count)).toEqual([130, 130, 130, 140])
+    expect(summary.counts).toEqual([0, 130, 10])
+    const shows = all.slice(100).map(it => ({ ...it, kind: 'performance' as const }))
+    const kind = { ...filters, kind: 'performance' as const }
+    const filtered = schedule([...all.slice(0, 100), ...shows], kind, SAT)
+    expect(filtered.matches).toHaveLength(40)
+    expect(calendar(filtered.periods, kind, SAT).days[0].count).toBe(30)
   })
 })

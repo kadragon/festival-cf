@@ -6,7 +6,7 @@ import type { FestivalListPage } from './tourApi'
 const MAX_RESTARTS = 3
 
 interface FirstPage {
-  area: string
+  query: string
   items: FestivalItem[]
   /** Identifies the list that the first page was cut from. */
   version: string
@@ -39,7 +39,7 @@ const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
  * Read the list on from its first page. `next` must not run twice at once. When
  * it throws, the next call asks for the same page again.
  */
-export function createFestivalFeed({ area, items: first, version: firstVersion }: FirstPage) {
+export function createFestivalFeed({ query, items: first, version: firstVersion }: FirstPage) {
   let page = 2
   let version = firstVersion
   let restarts = 0
@@ -61,7 +61,7 @@ export function createFestivalFeed({ area, items: first, version: firstVersion }
     get version() { return version },
     async next(): Promise<FeedStep> {
       const params = new URLSearchParams({ page: String(page) })
-      if (area) params.set('area', area)
+      new URLSearchParams(query).forEach((value, key) => params.set(key, value))
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as Partial<FestivalListPage>

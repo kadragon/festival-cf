@@ -26,7 +26,7 @@ lib/
   sources/             # One adapter per source, shared transport and types
   snapshot.ts          # Last good collection per source (KV + memory)
   merge.ts             # Duplicate rules
-  festivals.ts         # Date tiers, order, weekend visits
+  festivals.ts         # Schedule filters, calendar counts, posters and groups
   festivalFeed.ts      # Browser side: further pages, list changes, repeated events
   areaCodes.ts         # Area code → label mapping
   date.ts              # Date formatting helpers
@@ -58,7 +58,7 @@ Upper layers import lower layers, never reverse.
 Entry point: `lib/tourApi.ts`. Pattern:
 
 ```
-fetchFestivals(area)          → { items: FestivalItem[], sources: SourceStatus[], version }
+fetchFestivals(area)          → { items: FestivalItem[], sources: SourceStatus[], today, version }
 festivalPage(items, page)     → { items, hasMore }   (50 per page)
 fetchFestivalDetail(id)       → found (detail, storedAt) | missing | retired
 ```
@@ -68,6 +68,8 @@ fetchFestivalDetail(id)       → found (detail, storedAt) | missing | retired
 IDs are `tour-…`, `fstvl-…`, `kopis-…`, `event-…` or bare digits for KCISA. The prefix alone selects the source, and an ID is never tried against another one. Dates are YYYYMMDD strings and regions are the labels in `lib/areaCodes.ts`.
 
 [design/multi-source-events.md](design/multi-source-events.md) covers source limits, refresh times, merge rules and source states.
+
+Home defaults to `date=weekend`. The page and feed share `area`, `date` (today, weekend, next, all), `day` (YYYYMMDD within the strip) and `kind` (festival or performance). A day overrides a preset until deselected. Apply these filters before cutting pages. A plain list API request still returns the original all-dates order.
 
 Env reading: `readEnv()` in `lib/sources/transport.ts` tries `getCloudflareContext({ async: true })` first (CF Workers), falls back to `process.env` (Node dev server). The result is cached.
 

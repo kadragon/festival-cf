@@ -4,12 +4,12 @@ import { fetchFestivals } from '@/lib/tourApi'
 import Home from './page'
 
 vi.mock('@/lib/tourApi', () => ({
-  fetchFestivals: vi.fn(async () => ({ items: [], sources: [], version: 'v1' })),
+  fetchFestivals: vi.fn(async () => ({ items: [], sources: [], version: 'v1', today: '20261226' })),
   festivalPage: () => ({ items: [], hasMore: true }),
 }))
 vi.mock('@/components/AreaFilter', () => ({ default: () => null }))
 vi.mock('@/components/FestivalGrid', () => ({
-  default: ({ area }: { area: string }) => <output>{`more:${area}`}</output>,
+  default: ({ filters }: { filters: { area: string } }) => <output>{`more:${filters.area}`}</output>,
 }))
 
 it.each([
