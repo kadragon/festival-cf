@@ -242,3 +242,31 @@ it('asks for a new list when the events open on Sunday are not on the page', asy
   await wait()
   expect(reloadLink()).toBeTruthy()
 })
+
+it('retains scrolled rows and pauses instead of refreshing when servers disagree', async () => {
+  await open('v1', ['a'], true)
+  await scroll('v1', ['b'], true)
+  for (const version of ['v2', 'v1', 'v2', 'v1']) await scroll(version, ['c'], true)
+  expect(cards()).toEqual(['a', 'b', 'c'])
+  expect(refresh).not.toHaveBeenCalled()
+  expect(reloadLink()).toBe('/?date=weekend')
+  expect(host.querySelector('[role=alert] button')?.textContent).toBe('다시 시도하기')
+})
+
+it('rolls over locally offline and refreshes once on reconnection', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', {
+      sat: ['20261128', '20261128'], sun: ['20261129', '20261129'],
+    })
+    await wait()
+    expect(cards()).toEqual(['sun'])
+    expect(refresh).not.toHaveBeenCalled()
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(refresh).toHaveBeenCalledTimes(1)
+  } finally {
+    online.mockRestore()
+  }
+})

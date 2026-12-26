@@ -30,6 +30,7 @@ interface ListProps extends Props {
   query: string
   today: string
   summary: ReturnType<typeof calendar>
+  mixed: boolean
   run: number
   onListChange: (run: number) => void
 }
@@ -47,18 +48,32 @@ export default function FestivalGrid(props: Props) {
   const summary = useMemo(() => calendar(sections.periods, filters, today), [sections, filters, today])
   const sameWeek = weekendRange(today).sunday === weekendRange(sections.today).sunday
   const leads = sameWeek ? sections.leads.filter(it => it.eventenddate >= today) : []
-  const [first, setFirst] = useState({ sections, version, run: 0 })
+  const [first, setFirst] = useState({ sections, version, query, run: 0 })
   // The latest run that read pages of more than one list.
   const [mixedRun, setMixedRun] = useState(-1)
   // An answer to an earlier run can arrive late and must not replace a later one.
   const onListChange = useCallback((run: number) => setMixedRun((latest) => Math.max(latest, run)), [])
   if (first.sections !== sections) {
-    const same = first.version === version && mixedRun !== first.run
-    setFirst({ sections, version, run: same ? first.run : first.run + 1 })
+    const same = first.version === version && first.query === query && mixedRun !== first.run
+    setFirst({ sections, version, query, run: same ? first.run : first.run + 1 })
   }
   useEffect(() => {
-    if (today !== sections.today || mixedRun === first.run) router.refresh()
-  }, [today, sections.today, mixedRun, first.run, router])
+    if (today === sections.today) return
+    // Keep the local rollover visible until a sleeping device reconnects.
+    function refreshWhenReady() {
+      if (!navigator.onLine || document.hidden) return
+      cleanup()
+      router.refresh()
+    }
+    function cleanup() {
+      window.removeEventListener('online', refreshWhenReady)
+      document.removeEventListener('visibilitychange', refreshWhenReady)
+    }
+    window.addEventListener('online', refreshWhenReady)
+    document.addEventListener('visibilitychange', refreshWhenReady)
+    refreshWhenReady()
+    return cleanup
+  }, [today, sections.today, router])
 
   return (
     <>
@@ -70,14 +85,14 @@ export default function FestivalGrid(props: Props) {
         </div>
       )}
       <AreaFilter filters={filters} today={today} days={summary.days} />
-      <FestivalList key={`${query}:${sections.today}:${first.run}`} {...props}
+      <FestivalList key={`${sections.today}:${first.run}`} {...props} mixed={mixedRun === first.run}
         today={today} summary={summary} query={query} run={first.run} onListChange={onListChange} />
     </>
   )
 }
 
 function FestivalList({
-  sections, initialVersion, sources, query, filters, today, summary, run, onListChange,
+  sections, initialVersion, sources, query, filters, today, summary, mixed, run, onListChange,
 }: ListProps) {
   const [loadedItems, setLoadedItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
@@ -142,6 +157,12 @@ function FestivalList({
         </div>
       ) : (
         <>
+          {mixed && (
+            <p role="status" className="mb-4 text-sm text-ink-soft">
+              목록이 바뀌었습니다. 행사 수는 처음 불러온 시점 기준입니다.{' '}
+              <a className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
+            </p>
+          )}
           <p className="summary" role="status">
             <b>{filters.day ? shortDate(filters.day) : DATES[filters.date]}</b> · {filters.area || '전국'} · {' '}
             {filters.kind === 'all' ? '축제와 공연' : KINDS[filters.kind]} <b>{summary.total}건</b>
