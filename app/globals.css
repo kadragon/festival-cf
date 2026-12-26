@@ -143,6 +143,15 @@ header.wrap { height: 60px; }
 .action.primary { background: var(--color-vermilion); border-color: var(--color-vermilion); color: white; }
 .action:hover { text-decoration: underline; }
 
+@media (760px < width < 1060px) {
+  .leads:has(> :nth-child(3)) .lead {
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: 8px;
+  }
+  .leads:has(> :nth-child(3)) .poster { width: 100%; max-height: 260px; }
+}
+
 @media (max-width: 760px) {
   .wrap { padding-inline: 16px; }
   header.wrap { height: 52px; }

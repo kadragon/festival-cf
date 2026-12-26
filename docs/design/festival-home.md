@@ -12,8 +12,9 @@ information and source links.
    positions with Saturday endings. Sort by earliest end within each set.
    Align the desktop rail with the headline and filters. Give each lead
    equal space with a compact portrait on the left and event details on
-   the right. On mobile, put the details below each swipeable portrait
-   and leave the next slide in view. Keep whole images unobscured.
+   the right. Stack details below the art when three leads share a tablet
+   screen. On mobile, put the details below each swipeable portrait and
+   leave the next slide in view. Keep whole images unobscured.
 3. Show four events per nonempty group initially (two desktop rows). Each
    group button fetches up to 20 more in that group. Keep independent
    offsets and retries, but share duplicate detection, notices and credits.
