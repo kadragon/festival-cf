@@ -4,8 +4,8 @@
 
 ### Prerequisites
 
-- Node.js 20+ (`node --version`)
-- pnpm (`pnpm --version`)
+- Node.js 22.x (`node --version`). The pinned Wrangler CLI requires at least 22.19.0.
+- pnpm 11.0.3 (`pnpm --version`), as used in CI
 - Cloudflare account + Wrangler auth (`wrangler whoami`)
 - data.go.kr service key with the subscriptions listed under *Source setup*
 
@@ -31,7 +31,7 @@ cp .dev.vars.example .dev.vars
 | `pnpm build` | Next.js production build only |
 | `pnpm build:worker` | OpenNext → Workers bundle (output: `.open-next/`) |
 | `pnpm test` | Vitest unit tests (`app/**/*.test.tsx`, `components/**/*.test.tsx`, `lib/**/*.test.ts`) |
-| `pnpm deploy` | Build worker + deploy to Cloudflare |
+| `pnpm run deploy` | Build worker + deploy to Cloudflare |
 
 ## Type Check
 
@@ -48,12 +48,12 @@ Run `pnpm test`. Verify changes via `pnpm preview` + manual browser check.
 | Environment | Branch | Method |
 |-------------|--------|--------|
 | Production | `main` | Cloudflare Workers Builds (auto on push) |
-| Manual | any | `pnpm deploy` |
+| Manual | any | `pnpm run deploy` |
 
 ### Build Settings (Cloudflare Workers Builds)
 
 - **Build command**: `pnpm run build:worker`
-- **Node version**: `20` (set `NODE_VERSION=20` env var in dashboard)
+- **Node version**: Set `NODE_VERSION=22` in the dashboard. Use Node.js 22.x from 22.19.0 onward.
 
 ### Secrets
 
