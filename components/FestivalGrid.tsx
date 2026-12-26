@@ -123,14 +123,19 @@ function FestivalList({
   )
   const allSources = shownSources([...sources, ...laterSources])
 
+  // A later request can hit a worker still serving a superseded snapshot.
+  // Keep its response from withdrawing a group already offered to the reader.
+  const [observed] = useState(() => new Set([initialVersion]))
   const sequence = useRef(0)
   const version = mixed?.version ?? initialVersion
   async function nextPage(index: number, expected?: string) {
     const feed = feeds[index]
     const request = ++sequence.current
-    const previous = expected ?? feed.version
-    const step = await feed.next(previous)
-    if (feed.version !== previous) onListChange({ run, request, version: feed.version, summary: step.summary })
+    const step = await feed.next(expected)
+    if (!observed.has(feed.version)) {
+      observed.add(feed.version)
+      onListChange({ run, request, version: feed.version, summary: step.summary })
+    }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
     setLaterSources(prev => shownSources([...prev, ...step.sources]))
     return step
@@ -220,7 +225,7 @@ function EventGroup({ title, items, today, count, initialHasMore, changedDay, re
       let step = await next(restart)
       // A version restart may replay pages the reader has already seen.
       while (!step.items.length && step.hasMore && !step.paused && button.isConnected) {
-        step = await next()
+        step = await next(restart)
       }
       if (document.activeElement === button) {
         if (step.items.length) focusId.current = step.items[0].contentid

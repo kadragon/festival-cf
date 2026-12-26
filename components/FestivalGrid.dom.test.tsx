@@ -417,3 +417,26 @@ it('keeps the newer group counts when an earlier request finishes late', async (
   expect(loadButton(0)).toBeNull()
   expect(document.activeElement?.querySelector('h3')?.textContent).toBe('end-4')
 })
+
+it('keeps a new sibling reachable when another server still has the earlier empty group', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const summary = calendar([...periods, ['20261129', '20261130']], filters, today)
+  const soon = { ...fest('soon'), eventstartdate: '20261129', eventenddate: '20261130' }
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v2', summary, hasMore: false,
+  }))
+  await act(async () => loadButton(1).click())
+  const stale = { items: [], version: 'v1', summary: calendar(periods, filters, today), hasMore: false }
+  for (let i = 0; i < 4; i++) fetchMock.mockResolvedValueOnce(Response.json(stale))
+  await act(async () => loadButton(2).click())
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2).textContent).toBe('다시 시도하기')
+  fetchMock.mockResolvedValueOnce(Response.json(stale))
+  fetchMock.mockResolvedValueOnce(Response.json({ items: [soon], version: 'v2', summary, hasMore: false }))
+  await act(async () => loadButton(2).click())
+  expect(cards().filter(title => title === 'soon')).toHaveLength(1)
+  expect(loadButton(2)).toBeNull()
+})
