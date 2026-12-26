@@ -50,8 +50,6 @@ Run `pnpm test`. Verify changes via `pnpm preview` + manual browser check.
 | Production | `main` | Cloudflare Workers Builds (auto on push) |
 | Manual | any | `pnpm run deploy` |
 
-Keep `run` in the manual command. Without it, pnpm selects its built-in workspace deployment command.
-
 ### Build Settings (Cloudflare Workers Builds)
 
 - **Build command**: `pnpm run build:worker`
