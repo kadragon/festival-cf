@@ -41,11 +41,23 @@ export type RequestMode = 'collect' | 'detail'
 
 // A 1,000-row page takes longer than a single record.
 const TIMEOUTS = { collect: 10_000, detail: 5000 }
+const DETAIL_SECONDS = 300
 
 // A provider can report an error in an HTTP 200 body. Cache only resolved
 // operations, keyed by operation and public ID, never the credentialed URL.
 export function cacheDetail<T>(operation: string, load: (id: string) => Promise<T>) {
-  return unstable_cache(load, [operation], { revalidate: 300 })
+  return async (id: string): Promise<T> => {
+    // Next returns a stale hit while refreshing it. Await that same request
+    // after expiry so failures reach the snapshot fallback without a second fetch.
+    let refresh: Promise<T> | undefined
+    const cached = unstable_cache(async (key: string) => {
+      refresh = load(key)
+      return { value: await refresh, fetchedAt: Date.now() }
+    }, [operation], { revalidate: DETAIL_SECONDS })
+    const entry = await cached(id)
+    if (Date.now() - entry.fetchedAt >= DETAIL_SECONDS * 1000) return refresh ?? load(id)
+    return entry.value
+  }
 }
 
 /** A failure that another route or attempt may avoid: a timeout, a network error or HTTP 5xx. */

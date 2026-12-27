@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { item } from './types'
 import {
   eventRow, festivalRow, fetchMock, kcisaRow, kcisaXml, kopisRow, kopisXml,
   requested, resetServer, standardJson, stubServer, tourJson, tourRow,
@@ -12,18 +13,27 @@ afterEach(resetServer)
 // Model both cache boundaries. A cached raw 200 survives a provider error,
 // while a rejected operation must never reach the Data Cache.
 const results = new Map<string, { value: unknown; expires: number }>()
+const background: Promise<unknown>[] = []
 vi.mock('next/cache', () => ({
   unstable_cache: (load: (id: string) => Promise<unknown>, parts: string[], options: { revalidate: number }) =>
     async (id: string) => {
       const key = JSON.stringify([parts, id])
       const hit = results.get(key)
       if (hit && hit.expires > Date.now()) return hit.value
-      const value = await load(id)
-      results.set(key, { value, expires: Date.now() + 1000 * options.revalidate })
-      return value
+      const refresh = load(id).then(value => {
+        results.set(key, { value, expires: Date.now() + 1000 * options.revalidate })
+        return value
+      })
+      if (!hit) return refresh
+      // Next serves a stale hit while revalidating. Failure retains the old entry.
+      background.push(refresh.catch(() => hit.value))
+      return hit.value
     },
 }))
-afterEach(() => results.clear())
+afterEach(async () => {
+  await Promise.all(background.splice(0))
+  results.clear()
+})
 
 describe('detail caching', () => {
   const failure = () => kopisXml('<db><returncode>02</returncode></db>')
@@ -32,13 +42,39 @@ describe('detail caching', () => {
   const common = () => tourJson({ item: tourRow }, 1)
   const intro = () => tourJson({ item: { eventplace: '행사장' } }, 1)
   const tourError = () => tourJson('', 0, '0022')
+  const kcisaError = () => new Response('<response><header><resultCode>04</resultCode></header></response>')
   const cases = [
-    ['384565', 'detail2', () => new Response('<response><header><resultCode>04</resultCode></header></response>')],
+    ['384565', 'detail2', kcisaError],
     ['tour-2612918', 'detailCommon2', tourError],
     ['tour-2612918', 'detailIntro2', tourError],
     ['kopis-PF1', 'pblprfr', failure],
     ['kopis-PF1', 'prfplc', failure],
   ] as const
+
+  it('falls back to a dated snapshot when a stale detail fails revalidation', async () => {
+    freeze()
+    stubServer({ DATA_GO_KR_APIKEY: 'test' })
+    const { fetchFestivalDetail } = await import('../tourApi')
+    const snapshot = await import('../snapshot')
+    const collectedAt = Date.now() - 60_000
+    vi.spyOn(snapshot, 'findStored').mockResolvedValue({
+      item: item({ contentid: '384565', title: '저장된 행사', sources: ['kcisa'] }), collectedAt,
+    })
+    fetchMock.mockResolvedValueOnce(kcisaXml(kcisaRow))
+      .mockResolvedValueOnce(kcisaError()).mockResolvedValueOnce(kcisaError())
+      .mockResolvedValueOnce(kcisaXml(kcisaRow.replace('서울 행사', '새 행사')))
+    expect(await fetchFestivalDetail('384565')).toMatchObject({ storedAt: null })
+    vi.setSystemTime(Date.now() + 301_000)
+    for (let i = 0; i < 2; i++) {
+      expect(await fetchFestivalDetail('384565')).toMatchObject({
+        storedAt: new Date(collectedAt).toISOString(), detail: { title: '저장된 행사' },
+      })
+    }
+    const recovered = await fetchFestivalDetail('384565')
+    expect(recovered).toMatchObject({ storedAt: null, detail: { title: '새 행사' } })
+    expect(await fetchFestivalDetail('384565')).toEqual(recovered)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
 
   it.each(cases)('recovers %s after an HTTP 200 error in %s and reuses independent successes', async (id, failed, error) => {
     freeze()
