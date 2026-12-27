@@ -54,6 +54,16 @@ describe('mergeEvents', () => {
     expect(merged[0].sources).toEqual(['kopis', 'event'])
   })
 
+  it('keeps performances in different cities apart despite a shared venue name', () => {
+    const show = { title: '가족 음악회', areacode: '경기', addr2: '시민회관' }
+    const merged = mergeEvents([
+      row('event', 'event-a', { ...show, sigungucode: '수원시' }),
+      row('event', 'event-b', { ...show, sigungucode: '안양시', addr2: '안양시민회관' }),
+      row('event', 'event-c', { ...show, sigungucode: '수원시', addr2: '수원시민회관' }),
+    ])
+    expect(ids(merged)).toEqual(['event-a', 'event-b'])
+  })
+
   it('merges a repeated standard data row, which has no ID of its own', () => {
     const merged = mergeEvents([row('fstvl', 'fstvl-a'), row('fstvl', 'fstvl-b', { addr2: '해운대해수욕장 일원' })])
     expect(merged).toHaveLength(1)

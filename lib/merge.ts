@@ -59,6 +59,8 @@ function venuesAgree(a: string, b: string): boolean {
 // The same show often plays several halls of one city on the same dates, so a
 // performance needs a matching venue. A festival is confirmed by its district.
 function samePlace(a: FestivalItem, b: FestivalItem): boolean {
+  // A generic hall name can match venues in two different cities.
+  if (a.sigungucode && b.sigungucode && a.sigungucode !== b.sigungucode) return false
   if (venuesAgree(a.addr2, b.addr2)) return true
   const festivals = a.kind === 'festival' && b.kind === 'festival'
   return festivals && Boolean(a.sigungucode) && a.sigungucode === b.sigungucode
