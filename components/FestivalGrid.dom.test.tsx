@@ -545,3 +545,24 @@ it.each([true, false])('keeps the later Sunday calendar at midnight (row loaded:
   expect(count()).toBeUndefined()
   expect(reloadLink()).toBe('/?area=%EC%84%9C%EC%9A%B8&date=weekend')
 })
+
+it('warns when a later collection is truncated while retaining the first collection credit', async () => {
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams(), today)
+  const items = ['a', 'b', 'c', 'd', 'e'].map(fest)
+  const { groups, leads, periods } = schedule(items, filters, today)
+  const source = { id: 'tour', state: 'ok', collectedAt: '2026-11-28T00:00:00.000Z', truncated: false } as const
+  await act(async () => root.render(
+    <FestivalGrid filters={filters} initialVersion="v1" sources={[source]}
+      sections={{ today, pages: groups.map(group => groupPage(group, 1)), leads, periods }} />
+  ))
+  expect(host.textContent).not.toContain('행사가 많아 일부가 빠졌을 수 있습니다')
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [fest('e'), fest('f')], version: 'v2', hasMore: false,
+    summary: calendar([...periods, [today, '20261129']], filters, today),
+    sources: [{ ...source, collectedAt: '2026-11-28T06:00:00.000Z', truncated: true }],
+  }))
+  await act(async () => loadButton().click())
+  expect(host.textContent).toContain('행사가 많아 일부가 빠졌을 수 있습니다')
+  expect(host.querySelector('footer')?.textContent).toContain('09:00 기준')
+})

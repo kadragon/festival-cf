@@ -115,6 +115,12 @@ export default function FestivalGrid(props: Props) {
   )
 }
 
+// Credits stay with the first collected rows, but any retained page can be incomplete.
+function retainedSources(statuses: SourceStatus[]) {
+  const cut = new Set(statuses.filter(it => it.truncated).map(it => it.id))
+  return shownSources(statuses).map(it => cut.has(it.id) ? { ...it, truncated: true } : it)
+}
+
 function FestivalList({
   sections, initialVersion, sources, query, filters, today, summary, mixed, staleCalendar, run, onListChange,
 }: ListProps) {
@@ -134,7 +140,7 @@ function FestivalList({
     (filters.day && filters.day < today) ||
     ((staleCalendar || summary.total > 0) && groups.every(group => !group.length))
   )
-  const allSources = shownSources([...sources, ...laterSources])
+  const allSources = retainedSources([...sources, ...laterSources])
 
   const reloadLink = useRef<HTMLAnchorElement>(null)
   const sequence = useRef(0)
@@ -148,7 +154,7 @@ function FestivalList({
       onListChange({ run, request, version: feed.version, summary: step.summary })
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
-    setLaterSources(prev => shownSources([...prev, ...step.sources]))
+    setLaterSources(prev => retainedSources([...prev, ...step.sources]))
     return step
   }
 
