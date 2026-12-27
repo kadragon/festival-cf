@@ -23,7 +23,8 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        # Avoid reading large native binaries to generate shell wrappers on Linux.
+        run: pnpm install --frozen-lockfile --config.prefer-symlinked-executables=true
 
       - name: Check Cloudflare CLI command without credentials
         run: pnpm cf:deployments --dry-run
