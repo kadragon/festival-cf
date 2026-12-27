@@ -27,6 +27,7 @@ interface Props {
 interface Snapshot {
   run: number
   request: number
+  changedAt: number
   version: string
   summary?: ReturnType<typeof calendar>
 }
@@ -38,7 +39,7 @@ interface ListProps extends Props {
   mixed?: Snapshot
   staleCalendar: boolean
   run: number
-  onListChange: (snapshot: Snapshot, expected: string) => void
+  onListChange: (snapshot: Snapshot) => void
 }
 
 /**
@@ -66,12 +67,15 @@ export default function FestivalGrid(props: Props) {
     ? initialSummary.days.map(({ day }) => priorDays.find(entry => entry.day === day) ?? { day })
     : summary.days
   // A late response must not overwrite a newer run or a sibling's newer counts.
-  const onListChange = useCallback((snapshot: Snapshot, expected: string) => {
+  const onListChange = useCallback((snapshot: Snapshot) => {
     setLatest(prev => {
-      if (prev && (prev.run > snapshot.run || (prev.run === snapshot.run && prev.request > snapshot.request))) return prev
-      // A matching page can confirm the active calendar, but a concurrent
-      // page still on the old version cannot reinstate it.
-      if (snapshot.version === expected && (prev?.run !== snapshot.run || prev.version !== expected)) return prev
+      if (prev?.run === snapshot.run) {
+        if (prev.request > snapshot.request) return prev
+        // A confirmation advances request order, but does not make the
+        // active calendar newer than a change awaiting replay in another group.
+        if (prev.version === snapshot.version) return { ...snapshot, changedAt: prev.changedAt }
+        if (snapshot.changedAt < prev.changedAt) return prev
+      } else if (!snapshot.changedAt || (prev && prev.run > snapshot.run)) return prev
       return snapshot
     })
   }, [])
@@ -142,6 +146,7 @@ function FestivalList({
 
   const reloadLink = useRef<HTMLAnchorElement>(null)
   const sequence = useRef(0)
+  const changedAt = useRef<number[]>([])
   const version = mixed?.version ?? initialVersion
   async function nextPage(index: number, expected?: string) {
     const feed = feeds[index]
@@ -149,7 +154,8 @@ function FestivalList({
     const previous = expected ?? feed.version
     const step = await feed.next(previous)
     if (!step.retryVersion && (step.summary || feed.version !== previous)) {
-      onListChange({ run, request, version: feed.version, summary: step.summary }, previous)
+      if (feed.version !== previous) changedAt.current[index] = ++sequence.current
+      onListChange({ run, request, changedAt: changedAt.current[index] ?? 0, version: feed.version, summary: step.summary })
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
     setLaterSources(prev => retainedSources([...prev, ...step.sources]))
@@ -178,12 +184,12 @@ function FestivalList({
           </p>
           {groups.map((items, index) => {
             const count = summary.counts[index]
-            const stale = count > 0 && feeds[index].version !== version
+            const restart = count > 0 && feeds[index].version !== version ? version : undefined
             if (!items.length && (!count || changedDay)) return null
             return (
               <EventGroup key={GROUPS[index]} title={GROUPS[index]} items={items} today={today}
                 count={staleCalendar ? undefined : count} initialHasMore={sections.pages[index].hasMore}
-                changedDay={changedDay} restart={stale ? version : undefined}
+                changedDay={changedDay} restart={restart}
                 reloadLink={reloadLink} next={expected => nextPage(index, expected)} />
             )
           })}

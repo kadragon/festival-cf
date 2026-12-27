@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
+vi.mock('next/cache', () => ({ unstable_cache: (load: unknown) => load }))
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env: {} }) }))
 
 const fetchMock = vi.fn<typeof fetch>()
