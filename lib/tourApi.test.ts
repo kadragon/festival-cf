@@ -365,6 +365,27 @@ describe('fetchFestivalDetail', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
+  it.each(['tour-42', 'kopis-PF42', '42'])('never serves another event for %s', async contentid => {
+    // All three live providers return valid rows, but for different IDs.
+    await api()
+    const { GET } = await import('@/app/api/festivals/[contentId]/route')
+    const response = await GET(new NextRequest(`https://example.org/api/festivals/${contentid}`), {
+      params: Promise.resolve({ contentId: contentid }),
+    })
+    expect(response.status).toBe(502)
+  })
+
+  it('uses the stored event when TourAPI sends the introduction for another festival', async () => {
+    storeSnapshot('tour', [item({ contentid: 'tour-42', sources: ['tour'], title: '빛 축제' })])
+    const { fetchFestivalDetail } = await api()
+    fetchMock.mockImplementation(async url => String(url).includes('detailCommon2')
+      ? tourJson({ item: { ...tourRow, contentid: '42' } }, 1)
+      : tourJson({ item: { ...tourRow, eventplace: '다른 행사장' } }, 1))
+    expect(await fetchFestivalDetail('tour-42')).toMatchObject({
+      state: 'found', storedAt: new Date().toISOString(), detail: { title: '빛 축제', addr2: '' },
+    })
+  })
+
   it('keeps a confirmed TourAPI festival when the introduction has no rows', async () => {
     const { fetchFestivalDetail } = await api()
     fetchMock.mockImplementation(async url => String(url).includes('detailCommon2')

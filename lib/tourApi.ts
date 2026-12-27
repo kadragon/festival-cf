@@ -135,6 +135,7 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
   try {
     const detail = await adapter.detail(id.nativeId)
     if (retired()) return { state: 'retired' }
+    if (detail && detail.contentid !== contentid) throw new Error('Unexpected event ID')
     return detail ? { state: 'found', detail: toDetail(detail), storedAt: null } : { state: 'missing' }
   } catch (err) {
     const stored = retired() ? null : await findStored(id.source, contentid)
