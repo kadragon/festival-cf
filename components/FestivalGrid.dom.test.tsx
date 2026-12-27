@@ -645,3 +645,52 @@ it('keeps a new group when a retained group with zero current rows loads an unch
   await act(async () => loadButton(0).click())
   expect(sections().map(group => group[0])).toContain('곧 시작')
 })
+
+it.each([true, false])('keeps a sibling change during an unchanged replay (sibling requested first: %s)', async siblingFirst => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const v2 = { version: 'v2', summary: calendar(periods, filters, today) }
+  const first = Promise.withResolvers<Response>()
+  const replay = Promise.withResolvers<Response>()
+  const sibling = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(siblingFirst ? sibling.promise : replay.promise)
+    .mockReturnValueOnce(siblingFirst ? replay.promise : sibling.promise)
+  await act(async () => loadButton(0).click())
+  if (siblingFirst) await act(async () => loadButton(1).click())
+  await act(async () => first.resolve(Response.json({ ...v2, items: [fest('end-0')], hasMore: false })))
+  expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('page=1&group=0')
+  if (!siblingFirst) await act(async () => loadButton(1).click())
+  await act(async () => sibling.resolve(Response.json({
+    version: 'v3', summary: calendar([...periods, ['20261129', '20261201']], filters, today),
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], hasMore: false,
+  })))
+  expect(loadButton(2)).toBeTruthy()
+  fetchMock.mockResolvedValueOnce(Response.json({ ...v2, items: [fest('end-4')], hasMore: false }))
+  await act(async () => replay.resolve(Response.json({
+    ...v2, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)), hasMore: true,
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2)).toBeTruthy()
+})
+
+it('adopts a return to the original calendar on an automatic replay', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  fetchMock.mockResolvedValueOnce(Response.json({
+    version: 'v2', summary: calendar([...periods, ['20261129', '20261201']], filters, today),
+    items: [fest('end-0')], hasMore: false,
+  }))
+  const original = { version: 'v1', summary: calendar(periods, filters, today) }
+  const first = { ...original, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)), hasMore: true }
+  fetchMock.mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(Response.json(first))
+    .mockResolvedValueOnce(Response.json({ ...original, items: [fest('end-4')], hasMore: false }))
+  await act(async () => loadButton(0).click())
+  expect(fetchMock.mock.calls[1][0]).toContain('page=1&group=0')
+  expect(host.querySelector('.summary')?.textContent).toContain('10건')
+  expect(sections()).toHaveLength(2)
+})
