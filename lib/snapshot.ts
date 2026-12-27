@@ -88,9 +88,12 @@ async function readStored(id: SourceId, kv?: KVNamespace): Promise<Held> {
   return remember(id, snapshot, failedAt ?? 0)
 }
 
-async function read(id: SourceId, kv?: KVNamespace): Promise<Held> {
+async function read(id: SourceId, kv?: KVNamespace, contentid?: string): Promise<Held> {
   const held = memory.get(id)
-  return held?.snapshot && Date.now() - held.readAt < MEMORY_TTL ? held : readStored(id, kv)
+  // A link from another Worker may already be in KV but absent from local memory.
+  if (held?.snapshot && Date.now() - held.readAt < MEMORY_TTL &&
+      (!contentid || held.snapshot.items.some(it => it.contentid === contentid))) return held
+  return readStored(id, kv)
 }
 
 /** Collect and store. A failure leaves the last good items in place. */
@@ -145,6 +148,7 @@ function describe(id: SourceId, held: Held, expired: boolean): SourceResult {
 }
 
 interface LoadOptions {
+  contentid?: string
   ttl: number
   collect: () => Promise<CollectResult>
 }
@@ -154,9 +158,9 @@ interface LoadOptions {
  * refreshed in the background. One older than three times `ttl` is refreshed
  * first, for at most WAIT_LIMIT, and served as stale when that does not succeed.
  */
-export async function loadSource(id: SourceId, { ttl, collect }: LoadOptions): Promise<SourceResult> {
+export async function loadSource(id: SourceId, { ttl, collect, contentid }: LoadOptions): Promise<SourceResult> {
   const { kv, ctx } = await platform()
-  const held = await read(id, kv)
+  const held = await read(id, kv, contentid)
   const age = Date.now() - (held.snapshot?.collectedAt ?? 0)
   const expired = age >= ttl * 3
   const backingOff = isFailing(held) && Date.now() - held.failedAt < RETRY_AFTER
@@ -201,7 +205,7 @@ export async function loadSource(id: SourceId, { ttl, collect }: LoadOptions): P
 /** Find one stored event without contacting its source. */
 export async function findStored(id: SourceId, contentid: string) {
   const { kv } = await platform()
-  const { snapshot } = await read(id, kv)
+  const { snapshot } = await read(id, kv, contentid)
   const found = snapshot?.items.find(it => it.contentid === contentid)
   return found && snapshot ? { item: found, collectedAt: snapshot.collectedAt } : null
 }

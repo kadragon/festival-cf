@@ -354,6 +354,26 @@ describe('fetchFestivalDetail', () => {
     await expect(fetchFestivalDetail('kopis-PF999')).rejects.toThrow('KOPIS')
   })
 
+  it.each([
+    ['event', 'event-0123456789abcdef'],
+    ['kopis', 'kopis-PF123'],
+  ] as const)('opens a new %s link when the local snapshot predates the shared one', async (source, contentid) => {
+    storeSnapshot(source, [])
+    const { fetchFestivals, fetchFestivalDetail } = await api()
+    await fetchFestivals('')
+
+    // Another Worker published the linked event within the minute of local caching.
+    vi.setSystemTime(Date.now() + 1000)
+    storeSnapshot(source, [item({
+      contentid, title: '새 공연', sources: [source], eventstartdate: '20261225', eventenddate: '20261226',
+    })])
+    routes['kopis.or.kr'] = down
+    expect(await fetchFestivalDetail(contentid)).toMatchObject({
+      state: 'found', detail: { contentid, title: '새 공연' },
+      storedAt: source === 'kopis' ? new Date().toISOString() : null,
+    })
+  })
+
   it('does not call a standard data link missing while the source is down', async () => {
     routes.cltur_fstvl = down
     const { fetchFestivalDetail } = await api()

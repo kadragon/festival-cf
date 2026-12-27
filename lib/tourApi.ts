@@ -37,9 +37,9 @@ const PAGE_SIZE = 50
 
 const kcisaClosed = (today = todayStr()) => today >= KCISA_END
 
-const load = (id: SourceId) => {
+const load = (id: SourceId, contentid?: string) => {
   const { adapter, ttl } = REGISTRY[id]
-  return loadSource(id, { ttl, collect: adapter.collect })
+  return loadSource(id, { ttl, collect: adapter.collect, contentid })
 }
 
 /**
@@ -68,7 +68,7 @@ function listFields(source: SourceItem): FestivalItem {
 /** Every current and upcoming event of a region, merged across the sources. */
 export async function fetchFestivals(area: string) {
   const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
-  const loaded = await Promise.all(active.map(load))
+  const loaded = await Promise.all(active.map(id => load(id)))
   // Loading can cross the midnight when numeric links start returning 410.
   const today = todayStr()
   const results = loaded.filter(({ id }) => id !== 'kcisa' || !kcisaClosed(today))
@@ -121,7 +121,7 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
 
   const { adapter, excludes } = REGISTRY[id.source]
   if (!adapter.detail) {
-    const { items, state, collectedAt, truncated } = await load(id.source)
+    const { items, state, collectedAt, truncated } = await load(id.source, contentid)
     const found = items.find(it => it.contentid === contentid)
     if (found && excludes?.(found)) return { state: 'missing' }
     if (found) return { state: 'found', detail: toDetail(found), storedAt: state === 'stale' ? collectedAt : null }
