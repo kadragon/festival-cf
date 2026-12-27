@@ -525,3 +525,23 @@ it('keeps a new group reachable when a later page confirms the current version b
   expect(loadButton(2)).toBeTruthy()
   expect(cards()).toContain('extra')
 })
+
+it.each([true, false])('keeps the later Sunday calendar at midnight (row loaded: %s)', async loaded => {
+  const dates = Object.fromEntries(Array.from({ length: 5 }, (_, i): [string, [string, string]] =>
+    [String(i), ['20261128', '20261128']]))
+  const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', dates)
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('area=서울'), today)
+  const summary = calendar([...Object.values(dates), [loaded ? today : '20261129', '20261129']], filters, today)
+  const items = [{ ...fest('4'), eventenddate: today }]
+  if (loaded) items.push(fest('new'))
+  fetchMock.mockResolvedValueOnce(Response.json({ items, version: 'v2', summary, hasMore: false }))
+  await act(async () => loadButton().click())
+  await wait()
+  expect(host.querySelector('.days button')?.getAttribute('aria-label')).toContain('11월 29일 일요일 1건')
+  expect(cards()).toEqual(loaded ? ['new'] : [])
+  expect(host.textContent).not.toContain('조건에 맞는 행사가 없습니다')
+  expect(host.textContent).toContain('날짜가 바뀌었습니다')
+  expect(count()).toBeUndefined()
+  expect(reloadLink()).toBe('/?area=%EC%84%9C%EC%9A%B8&date=weekend')
+})
