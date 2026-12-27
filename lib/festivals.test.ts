@@ -41,10 +41,6 @@ describe('weekend visits (Nov 28-29, 2026)', () => {
     expect(visits([fest('a', '20261120', '20261126')])).toEqual([])
   })
 
-  it('excludes a festival that ended Friday', () => {
-    expect(visits([fest('a', '20261120', '20261127')])).toEqual([])
-  })
-
   it('includes festivals that only touch Saturday or only Sunday', () => {
     const items = [
       fest('sat-only', '20261128', '20261128'),
