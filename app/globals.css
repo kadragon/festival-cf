@@ -177,6 +177,7 @@ header.wrap { height: 60px; }
   .filters:has(.presets :focus-visible) { top: 0; }
   .filter-layout { grid-template-areas: "presets presets" "days days" "region kinds"; }
   .presets :focus-visible, .days :focus-visible { outline-offset: -3px; }
+  .days [aria-pressed=true]:focus-visible { outline-color: white; outline-offset: -5px; }
   .lead:focus-visible { outline: none; }
   .lead:focus-visible > div { outline: 3px solid var(--color-vermilion); }
   .regions { display: none; }
