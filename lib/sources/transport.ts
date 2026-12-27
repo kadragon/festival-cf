@@ -169,9 +169,17 @@ export async function collectPages<T>(
   let hasMore = first.hasMore
   for (let next = 2; hasMore && next <= limit; next += batch) {
     const size = Math.min(batch, limit - next + 1)
-    const pages = await Promise.all(Array.from({ length: size }, (_, i) => fetchPage(next + i)))
-    for (const page of pages) rows.push(...page.rows)
-    hasMore = pages.every(page => page.hasMore)
+    // KOPIS has no total. Observe failures immediately, but only require pages
+    // up to the first short one, regardless of which request finishes first.
+    const pages = Array.from({ length: size }, (_, i) =>
+      fetchPage(next + i).catch((error: unknown) => ({ error })))
+    for (const pending of pages) {
+      const page = await pending
+      if ('error' in page) throw page.error
+      rows.push(...page.rows)
+      if (!page.hasMore && first.lastPage === undefined) return { rows, truncated: false }
+      hasMore &&= page.hasMore
+    }
   }
   return { rows, truncated: hasMore }
 }

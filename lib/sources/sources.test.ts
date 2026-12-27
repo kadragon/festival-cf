@@ -249,6 +249,24 @@ describe('KOPIS', () => {
     expect(truncated).toBe(false)
   })
 
+  it('ignores failures beyond the first short page but rejects a missing required page', async () => {
+    const kopis = await load()
+    const full = Array.from({ length: 100 }, (_, i) => kopisRow(`PF${i}`)).join('')
+    let second = kopisRow('PF100')
+    fetchMock.mockImplementation(async url => {
+      const page = new URL(String(url)).searchParams.get('cpage')
+      if (page === '1') return kopisXml(full)
+      if (page === '2') return kopisXml(second)
+      return new Response(null, { status: 503 })
+    })
+    const result = await kopis.collect()
+    expect(result.items).toHaveLength(101)
+    expect(result.truncated).toBe(false)
+
+    second = full
+    await expect(kopis.collect()).rejects.toThrow('KOPIS HTTP 503')
+  })
+
   it('reports truncation at the page limit', async () => {
     fetchMock.mockImplementation(async () => kopisXml(kopisRow('PF1').repeat(100)))
     expect((await (await load()).collect()).truncated).toBe(true)
