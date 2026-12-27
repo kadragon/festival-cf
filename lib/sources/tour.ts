@@ -100,9 +100,9 @@ export const tour: SourceAdapter = {
     const base = festival({ ...row, eventstartdate: info.eventstartdate, eventenddate: info.eventenddate })
     if (!base) throw new Error('Invalid TourAPI record')
     const bookingName = plain(info.bookingplace)
-    // A button image can have its own URL. Only the link or visible text can name a seller.
-    const href = text(info.bookingplace).match(/<a\b[^>]*?\shref\s*=\s*["']?([^\s"'<>]+)/i)?.[1]
-    const bookingUrl = linkFrom(href ?? stripTags(text(info.bookingplace)))
+    // Exclude button images but keep tag boundaries around plain-text URLs.
+    const booking = text(info.bookingplace).replace(/<img\b[^>]*>/gi, ' ')
+    const bookingUrl = linkFrom(booking) || linkFrom(booking.match(/<a\b[^>]*?\shref\s*=\s*["']?([^\s"'<>]+)/i)?.[1])
     return {
       ...base,
       ...tourLocation(base, plain(info.eventplace)),

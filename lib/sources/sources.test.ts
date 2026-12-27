@@ -128,6 +128,12 @@ describe('TourAPI', () => {
     expect((await tour.detail!('2612918'))?.booking).toEqual([{ name: '예매 안내', url: 'http://ticket.example' }])
   })
 
+  it('keeps the booking destination separate from instructions after a line break', async () => {
+    const bookingplace = 'https://ticket.example/show/42<br>전화예매'
+    fetchMock.mockImplementation(async () => tourJson({ item: { ...tourRow, bookingplace } }, 1))
+    expect((await (await load()).detail!('2612918'))?.booking?.[0].url).toBe('https://ticket.example/show/42')
+  })
+
   it('does not show a place that is not a festival', async () => {
     fetchMock.mockImplementation(async () => tourJson({ item: [{ ...tourRow, contenttypeid: '12' }] }, 1))
     expect(await (await load()).detail!('126508')).toBeNull()
