@@ -27,7 +27,7 @@ interface Props {
 interface Snapshot {
   run: number
   request: number
-  received: number
+  changedAt: number
   version: string
   summary?: ReturnType<typeof calendar>
 }
@@ -39,7 +39,7 @@ interface ListProps extends Props {
   mixed?: Snapshot
   staleCalendar: boolean
   run: number
-  onListChange: (snapshot: Snapshot, changedAt: number) => void
+  onListChange: (snapshot: Snapshot) => void
 }
 
 /**
@@ -67,14 +67,15 @@ export default function FestivalGrid(props: Props) {
     ? initialSummary.days.map(({ day }) => priorDays.find(entry => entry.day === day) ?? { day })
     : summary.days
   // A late response must not overwrite a newer run or a sibling's newer counts.
-  const onListChange = useCallback((snapshot: Snapshot, changedAt: number) => {
+  const onListChange = useCallback((snapshot: Snapshot) => {
     setLatest(prev => {
       if (prev?.run === snapshot.run) {
         if (prev.request > snapshot.request) return prev
-        // A replay may confirm a change first seen after the active calendar
-        // arrived. Repeating an older version cannot undo a sibling's update.
-        if (prev.version !== snapshot.version && changedAt < prev.received) return prev
-      } else if (!changedAt || (prev && prev.run > snapshot.run)) return prev
+        // A confirmation advances request order, but does not make the
+        // active calendar newer than a change awaiting replay in another group.
+        if (prev.version === snapshot.version) return { ...snapshot, changedAt: prev.changedAt }
+        if (snapshot.changedAt < prev.changedAt) return prev
+      } else if (!snapshot.changedAt || (prev && prev.run > snapshot.run)) return prev
       return snapshot
     })
   }, [])
@@ -153,9 +154,8 @@ function FestivalList({
     const previous = expected ?? feed.version
     const step = await feed.next(previous)
     if (!step.retryVersion && (step.summary || feed.version !== previous)) {
-      const received = ++sequence.current
-      if (feed.version !== previous) changedAt.current[index] = received
-      onListChange({ run, request, received, version: feed.version, summary: step.summary }, changedAt.current[index] ?? 0)
+      if (feed.version !== previous) changedAt.current[index] = ++sequence.current
+      onListChange({ run, request, changedAt: changedAt.current[index] ?? 0, version: feed.version, summary: step.summary })
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
     setLaterSources(prev => retainedSources([...prev, ...step.sources]))

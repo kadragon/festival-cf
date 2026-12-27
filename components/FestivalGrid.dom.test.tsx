@@ -694,3 +694,42 @@ it('adopts a return to the original calendar on an automatic replay', async () =
   expect(host.querySelector('.summary')?.textContent).toContain('10건')
   expect(sections()).toHaveLength(2)
 })
+
+it('accepts a newer replay when a sibling reconfirms the active calendar between its two replies', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  delete dates['now-4']
+  const v2 = { version: 'v2', summary: calendar(Object.values(dates), filters, today), hasMore: false }
+  delete dates['end-4']
+  dates.soon = ['20261129', '20261201']
+  dates.later = ['20261202', '20261204']
+  const v3 = { version: 'v3', summary: calendar(Object.values(dates), filters, today), hasMore: false }
+
+  const endings = Promise.withResolvers<Response>()
+  const replayOngoing = Promise.withResolvers<Response>()
+  const replayEndings = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(endings.promise)
+    .mockResolvedValueOnce(Response.json({ ...v2, items: [] }))
+    .mockReturnValueOnce(replayOngoing.promise)
+    .mockReturnValueOnce(replayEndings.promise)
+  await act(async () => loadButton(0).click())
+  await act(async () => loadButton(1).click())
+  await act(async () => endings.resolve(Response.json({ ...v3, items: [] })))
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/api/festivals?page=2&group=0&date=all', '/api/festivals?page=2&group=1&date=all',
+    '/api/festivals?page=1&group=1&date=all', '/api/festivals?page=1&group=0&date=all',
+  ])
+
+  await act(async () => replayOngoing.resolve(Response.json({
+    ...v2, items: [0, 1, 2, 3].map(i => ({ ...fest(`now-${i}`), eventenddate: '20261210' })),
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('9건')
+  await act(async () => replayEndings.resolve(Response.json({
+    ...v3, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)),
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('10건')
+  expect(host.querySelector('.days button')?.textContent).toContain('8건')
+  expect(loadButton(0)).toBeNull()
+  expect(loadButton(2)).toBeTruthy()
+})
