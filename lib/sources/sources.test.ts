@@ -118,6 +118,16 @@ describe('TourAPI', () => {
     ])
   })
 
+  it('ignores image sources when looking for a booking destination', async () => {
+    const image = '<img src="https://cdn.example/button.png">'
+    const tour = await load()
+    let bookingplace = image
+    fetchMock.mockImplementation(async () => tourJson({ item: { ...tourRow, bookingplace } }, 1))
+    expect((await tour.detail!('2612918'))?.booking).toEqual([])
+    bookingplace = `<a href="ticket.example">${image}</a>`
+    expect((await tour.detail!('2612918'))?.booking).toEqual([{ name: '예매 안내', url: 'http://ticket.example' }])
+  })
+
   it('does not show a place that is not a festival', async () => {
     fetchMock.mockImplementation(async () => tourJson({ item: [{ ...tourRow, contenttypeid: '12' }] }, 1))
     expect(await (await load()).detail!('126508')).toBeNull()
