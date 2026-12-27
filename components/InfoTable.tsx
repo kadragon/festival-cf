@@ -17,6 +17,8 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export default function InfoTable({ common }: Props) {
+  const start = formatDate(common.eventstartdate)
+  const end = formatDate(common.eventenddate)
   const mapUrl =
     common.mapx && common.mapy
       ? `https://map.kakao.com/link/map/${encodeURIComponent(common.title)},${common.mapy},${common.mapx}`
@@ -26,9 +28,9 @@ export default function InfoTable({ common }: Props) {
     <div>
       <h2 className="sr-only">행사 정보</h2>
       <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-2">
-        {common.eventstartdate && (
-          <Row label="기간" value={`${formatDate(common.eventstartdate)} — ${formatDate(common.eventenddate)}`} />
-        )}
+        {start && end
+          ? <Row label="기간" value={`${start} — ${end}`} />
+          : <Row label={start ? '시작일' : '종료일'} value={start || end} />}
         <Row label="시간" value={common.playtime} />
         <Row label="행사장" value={common.addr2} />
         <Row label="주소" value={common.addr1} />
