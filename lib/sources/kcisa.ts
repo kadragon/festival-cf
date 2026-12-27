@@ -2,7 +2,7 @@ import { todayStr } from '../date'
 import { regionFromAddress } from '../areaCodes'
 import { decodeEntities, imageUrl, webUrl } from './fields'
 import { eventId } from './ids'
-import { collectPages, countedPage, parseXml, requestGateway, type RequestMode } from './transport'
+import { cacheDetail, collectPages, countedPage, parseXml, requestGateway, type RequestMode } from './transport'
 import { item, type SourceAdapter, type SourceItem } from './types'
 
 // The portal closes on this day, so the list stops using it from then on.
@@ -75,15 +75,16 @@ export const kcisa: SourceAdapter = {
     }, MAX_PAGES)
     return { items: rows, truncated }
   },
-  async detail(seq) {
+  detail: cacheDetail('kcisa:detail2', async seq => {
     const { records } = await request('detail2', { seq }, 'detail')
     const row = records[0]
     if (!row) return null
+    if (row.seq !== seq) throw new Error('Unexpected KCISA event ID')
     return {
       ...festival(row),
       overview: row.contents1 ?? '',
       homepage: webUrl(row.url) || webUrl(row.placeUrl),
       price: row.price ?? '',
     }
-  },
+  }),
 }

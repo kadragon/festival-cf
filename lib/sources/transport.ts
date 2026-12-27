@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { NotConfiguredError } from './types'
@@ -36,17 +37,15 @@ export async function readEnv(): Promise<SourceEnv> {
   return env
 }
 
-/**
- * `detail` responses go through the Next.js data cache, which persists in KV.
- * `collect` has its own snapshot.
- */
 export type RequestMode = 'collect' | 'detail'
 
 // A 1,000-row page takes longer than a single record.
 const TIMEOUTS = { collect: 10_000, detail: 5000 }
 
-function cachePolicy(mode: RequestMode): RequestInit {
-  return mode === 'detail' ? { next: { revalidate: 300 } } : { cache: 'no-store' }
+// A provider can report an error in an HTTP 200 body. Cache only resolved
+// operations, keyed by operation and public ID, never the credentialed URL.
+export function cacheDetail<T>(operation: string, load: (id: string) => Promise<T>) {
+  return unstable_cache(load, [operation], { revalidate: 300 })
 }
 
 /** A failure that another route or attempt may avoid: a timeout, a network error or HTTP 5xx. */
@@ -62,7 +61,7 @@ async function getText(
   let res: Response | undefined
   let body: string
   try {
-    res = await fetch(url, { ...cachePolicy(mode), headers, signal: AbortSignal.timeout(TIMEOUTS[mode]) })
+    res = await fetch(url, { cache: 'no-store', headers, signal: AbortSignal.timeout(TIMEOUTS[mode]) })
     body = await res.text()
   } catch (err) {
     if (!res || res.ok) throw new RetryableError(`${source} ${err instanceof Error ? err.name : 'request failed'}`)

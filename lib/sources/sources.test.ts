@@ -1,12 +1,83 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  eventRow, festivalRow, fetchMock, kopisRow, kopisXml, requested, resetServer, standardJson, stubServer, tourJson, tourRow,
+  eventRow, festivalRow, fetchMock, kcisaRow, kcisaXml, kopisRow, kopisXml,
+  requested, resetServer, standardJson, stubServer, tourJson, tourRow,
 } from './testing'
 
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: () => ({ env: {} }) }))
 
 const freeze = () => vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00+09:00'), toFake: ['Date'] })
 afterEach(resetServer)
+
+// Model both cache boundaries. A cached raw 200 survives a provider error,
+// while a rejected operation must never reach the Data Cache.
+const results = new Map<string, { value: unknown; expires: number }>()
+vi.mock('next/cache', () => ({
+  unstable_cache: (load: (id: string) => Promise<unknown>, parts: string[], options: { revalidate: number }) =>
+    async (id: string) => {
+      const key = JSON.stringify([parts, id])
+      const hit = results.get(key)
+      if (hit && hit.expires > Date.now()) return hit.value
+      const value = await load(id)
+      results.set(key, { value, expires: Date.now() + 1000 * options.revalidate })
+      return value
+    },
+}))
+afterEach(() => results.clear())
+
+describe('detail caching', () => {
+  const failure = () => kopisXml('<db><returncode>02</returncode></db>')
+  const show = () => kopisXml(kopisRow('PF1', '<mt10id>FC1</mt10id>'))
+  const venue = () => kopisXml('<db><adres>공연장 주소</adres></db>')
+  const common = () => tourJson({ item: tourRow }, 1)
+  const intro = () => tourJson({ item: { eventplace: '행사장' } }, 1)
+  const tourError = () => tourJson('', 0, '0022')
+  const cases = [
+    ['384565', 'detail2', () => new Response('<response><header><resultCode>04</resultCode></header></response>')],
+    ['tour-2612918', 'detailCommon2', tourError],
+    ['tour-2612918', 'detailIntro2', tourError],
+    ['kopis-PF1', 'pblprfr', failure],
+    ['kopis-PF1', 'prfplc', failure],
+  ] as const
+
+  it.each(cases)('recovers %s after an HTTP 200 error in %s and reuses independent successes', async (id, failed, error) => {
+    freeze()
+    stubServer({ DATA_GO_KR_APIKEY: 'test', KOPIS_API_KEY: 'test' })
+    const { fetchFestivalDetail } = await import('../tourApi')
+    const operations = {
+      detail2: () => kcisaXml(kcisaRow), detailCommon2: common, detailIntro2: intro, pblprfr: show, prfplc: venue,
+    }
+    const raw = new Map<string, Response>()
+    const calls: string[] = []
+    let healthy = false
+    fetchMock.mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname.split('/')
+      const operation = (Object.keys(operations) as (keyof typeof operations)[]).find(key => path.includes(key))!
+      if (raw.has(operation)) return raw.get(operation)!.clone()
+      calls.push(operation)
+      const response = !healthy && operation === failed ? error() : operations[operation]()
+      if (init?.next?.revalidate) raw.set(operation, response.clone())
+      return response
+    })
+    if (failed === 'prfplc') {
+      expect(await fetchFestivalDetail(id)).toMatchObject({ state: 'found', detail: { addr1: '서울특별시' } })
+    } else {
+      await expect(fetchFestivalDetail(id)).rejects.toThrow()
+    }
+    expect(calls.filter(name => name === failed)).toHaveLength(1)
+    healthy = true
+    const recovered = await fetchFestivalDetail(id)
+    expect(recovered).toMatchObject({ state: 'found', storedAt: null, detail: { contentid: id } })
+    if (id === 'kopis-PF1') expect(recovered).toMatchObject({ detail: { addr1: '공연장 주소' } })
+    vi.setSystemTime(Date.now() + 299_000)
+    expect(await fetchFestivalDetail(id)).toEqual(recovered)
+    expect(calls.filter(name => name === failed)).toHaveLength(2)
+    expect(calls).toHaveLength(id === '384565' ? 2 : 3)
+    vi.setSystemTime(Date.now() + 1000)
+    await fetchFestivalDetail(id)
+    expect(calls.filter(name => name === failed)).toHaveLength(3)
+  })
+})
 
 const UNREGISTERED = JSON.stringify({
   OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: 'SERVICE_KEY_IS_NOT_REGISTERED_ERROR', returnReasonCode: '30' } },
@@ -101,7 +172,8 @@ describe('TourAPI', () => {
       homepage: 'https://festival.example/?a=1', price: '무료', playtime: '18:00~22:00', age: '전 연령', organizer: '해운대구',
       eventstartdate: '20261128', eventenddate: '20270110',
     })
-    for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ next: { revalidate: 300 } })
+    for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ cache: 'no-store' })
+    expect([...results.values()].map(hit => hit.expires - Date.now())).toEqual([300_000, 300_000])
   })
 
   it('keeps a TourAPI booking link when only an image labels it', async () => {
@@ -124,6 +196,7 @@ describe('TourAPI', () => {
     let bookingplace = image
     fetchMock.mockImplementation(async () => tourJson({ item: { ...tourRow, bookingplace } }, 1))
     expect((await tour.detail!('2612918'))?.booking).toEqual([])
+    vi.setSystemTime(Date.now() + 300_000)
     bookingplace = `<a href="ticket.example">${image}</a>`
     expect((await tour.detail!('2612918'))?.booking).toEqual([{ name: '예매 안내', url: 'http://ticket.example' }])
   })
@@ -135,7 +208,7 @@ describe('TourAPI', () => {
   })
 
   it('does not show a place that is not a festival', async () => {
-    fetchMock.mockImplementation(async () => tourJson({ item: [{ ...tourRow, contenttypeid: '12' }] }, 1))
+    fetchMock.mockImplementation(async () => tourJson({ item: [{ ...tourRow, contentid: '126508', contenttypeid: '12' }] }, 1))
     expect(await (await load()).detail!('126508')).toBeNull()
   })
 })

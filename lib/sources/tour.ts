@@ -2,7 +2,7 @@ import { regionFromLegalDong } from '../areaCodes'
 import { daysFromNowStr, todayStr } from '../date'
 import { decodeEntities, imageUrl, linkFrom, stripTags, text, type Fields } from './fields'
 import { eventId } from './ids'
-import { collectPages, countedPage, parseJson, requestDirect, type RequestMode } from './transport'
+import { cacheDetail, collectPages, countedPage, parseJson, requestDirect, type RequestMode } from './transport'
 import { districtOf, item, type SourceAdapter, type SourceItem } from './types'
 
 const PAGE_SIZE = 1000
@@ -63,6 +63,22 @@ export function tourLocation(row: SourceItem, venue = '') {
   return { addr1: [row.addr1, row.addr2].filter(Boolean).join(' '), addr2: venue }
 }
 
+const commonDetail = cacheDetail('tour:detailCommon2', async contentId => {
+  const { rows: [row] } = await request('detailCommon2', { contentId }, 'detail')
+  // TourAPI also has places and restaurants under other content types.
+  if (!row || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
+  const base = festival(row)
+  if (!base || text(row.contentid) !== contentId) throw new Error('Invalid TourAPI record')
+  return { base, overview: plain(row.overview), homepage: linkFrom(row.homepage) }
+})
+
+const introDetail = cacheDetail('tour:detailIntro2', async contentId => {
+  const { rows: [info = {}] } = await request('detailIntro2', { contentId, contentTypeId: FESTIVAL_TYPE }, 'detail')
+  const introId = text(info.contentid)
+  if (introId && introId !== contentId) throw new Error('Unexpected TourAPI introduction ID')
+  return info
+})
+
 export const tour: SourceAdapter = {
   async collect() {
     const eventStartDate = daysFromNowStr(-LOOK_BACK_DAYS)
@@ -87,18 +103,9 @@ export const tour: SourceAdapter = {
   },
   async detail(contentId) {
     if (!/^\d+$/.test(contentId)) return null
-    const [common, intro] = await Promise.all([
-      request('detailCommon2', { contentId }, 'detail'),
-      request('detailIntro2', { contentId, contentTypeId: FESTIVAL_TYPE }, 'detail'),
-    ])
-    const row = common.rows[0]
-    // TourAPI also has places and restaurants under other content types.
-    if (!row || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
-    const info = intro.rows[0] ?? {}
-    const introId = text(info.contentid)
-    if (introId && introId !== text(row.contentid)) throw new Error('Unexpected TourAPI introduction ID')
-    const base = festival({ ...row, eventstartdate: info.eventstartdate, eventenddate: info.eventenddate })
-    if (!base) throw new Error('Invalid TourAPI record')
+    const [common, info] = await Promise.all([commonDetail(contentId), introDetail(contentId)])
+    if (!common) return null
+    const { base, overview, homepage } = common
     const bookingName = plain(info.bookingplace)
     // Exclude button images but keep tag boundaries around plain-text URLs.
     const booking = text(info.bookingplace).replace(/<img\b[^>]*>/gi, ' ')
@@ -107,8 +114,10 @@ export const tour: SourceAdapter = {
       ...base,
       ...tourLocation(base, plain(info.eventplace)),
       tel: base.tel || plain(info.sponsor1tel),
-      overview: plain(row.overview),
-      homepage: linkFrom(row.homepage) || linkFrom(info.eventhomepage),
+      eventstartdate: text(info.eventstartdate),
+      eventenddate: text(info.eventenddate),
+      overview,
+      homepage: homepage || linkFrom(info.eventhomepage),
       price: plain(info.usetimefestival),
       playtime: plain(info.playtime),
       age: plain(info.agelimit),

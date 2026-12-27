@@ -8,6 +8,7 @@ import { item, type SourceId, type SourceItem } from './sources/types'
 
 const store = new Map<string, string>()
 const readKv = vi.fn(async (key: string) => JSON.parse(store.get(key) ?? 'null'))
+vi.mock('next/cache', () => ({ unstable_cache: (load: unknown) => load }))
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: () => ({
     env: { NEXT_INC_CACHE_KV: {

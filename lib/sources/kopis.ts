@@ -2,7 +2,7 @@ import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
 import { text, webUrl, type Fields } from './fields'
 import { eventId } from './ids'
-import { collectPages, getTextWithRetry, parseXml, readEnv, type RequestMode } from './transport'
+import { cacheDetail, collectPages, getTextWithRetry, parseXml, readEnv, type RequestMode } from './transport'
 import { item, NotConfiguredError, type SourceAdapter, type SourceItem } from './types'
 
 // The documented www host answers HTTPS with a redirect to this one.
@@ -52,11 +52,24 @@ function performance(row: Fields): SourceItem | null {
   })
 }
 
+const showDetail = cacheDetail('kopis:pblprfr', async id => {
+  const [row] = await request(`pblprfr/${id}`, {}, 'detail')
+  if (!row) return null
+  const base = performance(row)
+  if (!base || text(row.mt20id) !== id) throw new Error('Invalid KOPIS record')
+  return { row, base }
+})
+
+const venueDetail = cacheDetail('kopis:prfplc', async id => {
+  const [row] = await request(`prfplc/${id}`, {}, 'detail')
+  return row ?? null
+})
+
 // Only the venue operation has the address and the coordinates.
 async function venue(id: string): Promise<Partial<SourceItem>> {
   if (!/^FC\d+$/.test(id)) return {}
   try {
-    const [row] = await request(`prfplc/${id}`, {}, 'detail')
+    const row = await venueDetail(id)
     if (!row) return {}
     return {
       ...(text(row.adres) && { addr1: text(row.adres) }),
@@ -82,10 +95,9 @@ export const kopis: SourceAdapter = {
   },
   async detail(id) {
     if (!/^PF\d+$/.test(id)) return null
-    const [row] = await request(`pblprfr/${id}`, {}, 'detail')
-    if (!row) return null
-    const base = performance(row)
-    if (!base) throw new Error('Invalid KOPIS record')
+    const show = await showDetail(id)
+    if (!show) return null
+    const { row, base } = show
     const relates = ((row.relates as Fields | undefined)?.relate ?? []) as Fields[]
     const booking = relates
       .map(it => ({ name: text(it.relatenm) || '예매처', url: webUrl(text(it.relateurl)) }))
