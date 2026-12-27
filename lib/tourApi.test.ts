@@ -112,6 +112,14 @@ describe('fetchFestivals', () => {
     await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
   })
 
+  it('fails when the only failure is a stale source with no current events', async () => {
+    storeSnapshot('event', [ended])
+    vi.setSystemTime(Date.now() + 36 * 3_600_000)
+    routes.pblprfr_event = down
+    for (const id of ['tour', 'fstvl', 'kcisa', 'kopis'] as const) storeSnapshot(id, [])
+    await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
+  })
+
   it('stays an empty list when every source is empty and none failed', async () => {
     for (const id of ['tour', 'fstvl', 'kcisa', 'kopis', 'event'] as const) storeSnapshot(id, [])
     const { items, sources } = await (await api()).fetchFestivals('')
@@ -435,6 +443,19 @@ describe('fetchFestivalDetail', () => {
       state: 'found', detail: { contentid, title: '새 공연' },
       storedAt: source === 'kopis' ? new Date().toISOString() : null,
     })
+  })
+
+  it('dates a stale standard detail and leaves missing links unconfirmed', async () => {
+    const contentid = 'event-0123456789abcdef'
+    const storedAt = new Date().toISOString()
+    storeSnapshot('event', [item({
+      contentid, title: '음악회', sources: ['event'], eventstartdate: '20261226', eventenddate: '20261226',
+    })])
+    vi.setSystemTime(Date.now() + 36 * 3_600_000)
+    routes.pblprfr_event = down
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail(contentid)).toMatchObject({ state: 'found', storedAt, detail: { contentid } })
+    await expect(fetchFestivalDetail('event-1111111111111111')).rejects.toThrow('unavailable')
   })
 
   it('does not call a standard data link missing while the source is down', async () => {

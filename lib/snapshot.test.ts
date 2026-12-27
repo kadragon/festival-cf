@@ -86,6 +86,19 @@ it('stops waiting for a slow source without losing the collection', async () => 
   expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
 })
 
+it('marks expired rows stale at the wait limit and keeps the refresh running', async () => {
+  const refresh = Promise.withResolvers<CollectResult>()
+  collect.mockResolvedValueOnce(rows('old')).mockReturnValueOnce(refresh.promise)
+  await load()
+  vi.setSystemTime(START.getTime() + 3 * HOUR)
+  const waiting = load()
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(await waiting).toMatchObject({ state: 'stale', collectedAt: START.toISOString(), items: [{ contentid: 'old' }] })
+  refresh.resolve(rows('new'))
+  await Promise.all(pending)
+  expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'new' }] })
+})
+
 it('serves a completed collection at the deadline while KV is still writing it', async () => {
   let finish = () => {}
   kv.put.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))

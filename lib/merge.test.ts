@@ -54,6 +54,14 @@ describe('mergeEvents', () => {
     expect(merged[0].sources).toEqual(['kopis', 'event'])
   })
 
+  it('requires a shared venue when only one source calls the event a festival', () => {
+    const merged = mergeEvents([
+      row('tour', 'tour-1', { addr2: '' }),
+      row('event', 'event-a', { addr2: '문화회관' }),
+    ])
+    expect(ids(merged)).toEqual(['tour-1', 'event-a'])
+  })
+
   it('keeps performances in different cities apart despite a shared venue name', () => {
     const show = { title: '가족 음악회', areacode: '경기', addr2: '시민회관' }
     const merged = mergeEvents([
