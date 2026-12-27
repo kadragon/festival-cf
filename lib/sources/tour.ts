@@ -91,9 +91,10 @@ export const tour: SourceAdapter = {
       request('detailCommon2', { contentId }, 'detail'),
       request('detailIntro2', { contentId, contentTypeId: FESTIVAL_TYPE }, 'detail'),
     ])
-    const [row, info] = [common.rows[0], intro.rows[0]]
+    const row = common.rows[0]
     // TourAPI also has places and restaurants under other content types.
-    if (!row || !info || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
+    if (!row || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
+    const info = intro.rows[0] ?? {}
     const base = festival({ ...row, eventstartdate: info.eventstartdate, eventenddate: info.eventenddate })
     if (!base) throw new Error('Invalid TourAPI record')
     return {

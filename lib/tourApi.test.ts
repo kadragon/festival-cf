@@ -334,6 +334,17 @@ describe('fetchFestivalDetail', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
+  it('keeps a confirmed TourAPI festival when the introduction has no rows', async () => {
+    const { fetchFestivalDetail } = await api()
+    fetchMock.mockImplementation(async url => String(url).includes('detailCommon2')
+      ? tourJson({ item: [{ contentid: '42', contenttypeid: '15', title: '빛 축제', overview: '빛의 거리' }] }, 1)
+      : tourJson('', 0))
+    expect(await fetchFestivalDetail('tour-42')).toMatchObject({
+      state: 'found', storedAt: null,
+      detail: { title: '빛 축제', overview: '빛의 거리', eventstartdate: '', eventenddate: '' },
+    })
+  })
+
   it('keeps the second TourAPI address line in the address when live detail fails', async () => {
     const { fetchFestivals, fetchFestivalDetail } = await api()
     await fetchFestivals('')
