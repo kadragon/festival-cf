@@ -54,6 +54,36 @@ describe('mergeEvents', () => {
     expect(merged[0].sources).toEqual(['kopis', 'event'])
   })
 
+  it('requires a shared venue when only one source calls the event a festival', () => {
+    const merged = mergeEvents([
+      row('tour', 'tour-1', { addr2: '' }),
+      row('event', 'event-a', { addr2: '문화회관' }),
+    ])
+    expect(ids(merged)).toEqual(['tour-1', 'event-a'])
+  })
+
+  it('allows district differences for a shared festival site or an exact venue match', () => {
+    const site = { title: '빛 축제', areacode: '서울' }
+    expect(mergeEvents([
+      row('fstvl', 'fstvl-a', { ...site, sigungucode: '종로구', addr2: '청계천 일원' }),
+      row('kcisa', '12', { ...site, sigungucode: '중구', addr2: '청계천' }),
+    ])).toHaveLength(1)
+    expect(mergeEvents([
+      row('event', 'event-a', { sigungucode: '중구', addr2: '해운대문화회관' }),
+      row('event', 'event-b', { sigungucode: '해운대구', addr2: '해운대 문화회관' }),
+    ])).toHaveLength(1)
+  })
+
+  it('keeps performances in different cities apart despite a shared venue name', () => {
+    const show = { title: '가족 음악회', areacode: '경기', addr2: '시민회관' }
+    const merged = mergeEvents([
+      row('event', 'event-a', { ...show, sigungucode: '수원시' }),
+      row('event', 'event-b', { ...show, sigungucode: '안양시', addr2: '안양시민회관' }),
+      row('event', 'event-c', { ...show, sigungucode: '수원시', addr2: '수원시민회관' }),
+    ])
+    expect(ids(merged)).toEqual(['event-a', 'event-b'])
+  })
+
   it('merges a repeated standard data row, which has no ID of its own', () => {
     const merged = mergeEvents([row('fstvl', 'fstvl-a'), row('fstvl', 'fstvl-b', { addr2: '해운대해수욕장 일원' })])
     expect(merged).toHaveLength(1)

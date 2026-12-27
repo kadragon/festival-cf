@@ -51,17 +51,16 @@ function editionsConflict(a: string, b: string): boolean {
   return x !== undefined && y !== undefined && x !== y
 }
 
-function venuesAgree(a: string, b: string): boolean {
-  const [x, y] = [compact(a), compact(b)]
-  return x.length >= 2 && y.length >= 2 && (x.includes(y) || y.includes(x))
-}
-
-// The same show often plays several halls of one city on the same dates, so a
-// performance needs a matching venue. A festival is confirmed by its district.
+// A festival can span districts, or be confirmed by its district alone.
+// Performances need a venue match. A partial name such as 시민회관 is
+// ambiguous across cities, but two sources can disagree on a hall's district.
 function samePlace(a: FestivalItem, b: FestivalItem): boolean {
-  if (venuesAgree(a.addr2, b.addr2)) return true
   const festivals = a.kind === 'festival' && b.kind === 'festival'
-  return festivals && Boolean(a.sigungucode) && a.sigungucode === b.sigungucode
+  if (festivals && a.sigungucode && a.sigungucode === b.sigungucode) return true
+  const [x, y] = [compact(a.addr2), compact(b.addr2)]
+  if (x.length < 2 || y.length < 2) return false
+  if (!festivals && a.sigungucode && b.sigungucode && a.sigungucode !== b.sigungucode) return x === y
+  return x.includes(y) || y.includes(x)
 }
 
 // Standard data has no IDs of its own, and institutions submit one event twice.

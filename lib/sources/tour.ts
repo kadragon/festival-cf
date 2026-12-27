@@ -95,8 +95,14 @@ export const tour: SourceAdapter = {
     // TourAPI also has places and restaurants under other content types.
     if (!row || text(row.contenttypeid) !== FESTIVAL_TYPE) return null
     const info = intro.rows[0] ?? {}
+    const introId = text(info.contentid)
+    if (introId && introId !== text(row.contentid)) throw new Error('Unexpected TourAPI introduction ID')
     const base = festival({ ...row, eventstartdate: info.eventstartdate, eventenddate: info.eventenddate })
     if (!base) throw new Error('Invalid TourAPI record')
+    const bookingName = plain(info.bookingplace)
+    // Exclude button images but keep tag boundaries around plain-text URLs.
+    const booking = text(info.bookingplace).replace(/<img\b[^>]*>/gi, ' ')
+    const bookingUrl = linkFrom(booking) || linkFrom(booking.match(/<a\b[^>]*?\shref\s*=\s*["']?([^\s"'<>]+)/i)?.[1])
     return {
       ...base,
       ...tourLocation(base, plain(info.eventplace)),
@@ -107,7 +113,7 @@ export const tour: SourceAdapter = {
       playtime: plain(info.playtime),
       age: plain(info.agelimit),
       organizer: plain(info.sponsor1),
-      booking: plain(info.bookingplace) ? [{ name: plain(info.bookingplace), url: linkFrom(info.bookingplace) }] : [],
+      booking: bookingName || bookingUrl ? [{ name: bookingName || '예매 안내', url: bookingUrl }] : [],
     }
   },
 }

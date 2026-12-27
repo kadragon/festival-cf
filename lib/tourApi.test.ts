@@ -112,6 +112,14 @@ describe('fetchFestivals', () => {
     await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
   })
 
+  it('fails when the only failure is a stale source with no current events', async () => {
+    storeSnapshot('event', [ended])
+    vi.setSystemTime(Date.now() + 36 * 3_600_000)
+    routes.pblprfr_event = down
+    for (const id of ['tour', 'fstvl', 'kcisa', 'kopis'] as const) storeSnapshot(id, [])
+    await expect((await api()).fetchFestivals('')).rejects.toThrow('No event source')
+  })
+
   it('stays an empty list when every source is empty and none failed', async () => {
     for (const id of ['tour', 'fstvl', 'kcisa', 'kopis', 'event'] as const) storeSnapshot(id, [])
     const { items, sources } = await (await api()).fetchFestivals('')
@@ -365,6 +373,27 @@ describe('fetchFestivalDetail', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
+  it.each(['tour-42', 'kopis-PF42', '42'])('never serves another event for %s', async contentid => {
+    // All three live providers return valid rows, but for different IDs.
+    await api()
+    const { GET } = await import('@/app/api/festivals/[contentId]/route')
+    const response = await GET(new NextRequest(`https://example.org/api/festivals/${contentid}`), {
+      params: Promise.resolve({ contentId: contentid }),
+    })
+    expect(response.status).toBe(502)
+  })
+
+  it('uses the stored event when TourAPI sends the introduction for another festival', async () => {
+    storeSnapshot('tour', [item({ contentid: 'tour-42', sources: ['tour'], title: '빛 축제' })])
+    const { fetchFestivalDetail } = await api()
+    fetchMock.mockImplementation(async url => String(url).includes('detailCommon2')
+      ? tourJson({ item: { ...tourRow, contentid: '42' } }, 1)
+      : tourJson({ item: { ...tourRow, eventplace: '다른 행사장' } }, 1))
+    expect(await fetchFestivalDetail('tour-42')).toMatchObject({
+      state: 'found', storedAt: new Date().toISOString(), detail: { title: '빛 축제', addr2: '' },
+    })
+  })
+
   it('keeps a confirmed TourAPI festival when the introduction has no rows', async () => {
     const { fetchFestivalDetail } = await api()
     fetchMock.mockImplementation(async url => String(url).includes('detailCommon2')
@@ -414,6 +443,19 @@ describe('fetchFestivalDetail', () => {
       state: 'found', detail: { contentid, title: '새 공연' },
       storedAt: source === 'kopis' ? new Date().toISOString() : null,
     })
+  })
+
+  it('dates a stale standard detail and leaves missing links unconfirmed', async () => {
+    const contentid = 'event-0123456789abcdef'
+    const storedAt = new Date().toISOString()
+    storeSnapshot('event', [item({
+      contentid, title: '음악회', sources: ['event'], eventstartdate: '20261226', eventenddate: '20261226',
+    })])
+    vi.setSystemTime(Date.now() + 36 * 3_600_000)
+    routes.pblprfr_event = down
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail(contentid)).toMatchObject({ state: 'found', storedAt, detail: { contentid } })
+    await expect(fetchFestivalDetail('event-1111111111111111')).rejects.toThrow('unavailable')
   })
 
   it('does not call a standard data link missing while the source is down', async () => {

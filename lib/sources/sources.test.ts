@@ -71,6 +71,12 @@ describe('TourAPI', () => {
     expect(requested(1).searchParams.get('numOfRows')).toBe('100')
   })
 
+  it('rejects a short second page after adapting to a smaller TourAPI page size', async () => {
+    fetchMock.mockResolvedValueOnce(tourJson({ item: [tourRow, { ...tourRow, contentid: '2' }] }, 4))
+      .mockResolvedValueOnce(tourJson({ item: { ...tourRow, contentid: '3' } }, 4))
+    await expect((await load()).collect()).rejects.toThrow('short page')
+  })
+
   it.each([
     ['a result code', tourJson('', 0, '0022')], ['a gateway envelope', new Response(UNREGISTERED)],
     ['HTML', new Response('<html/>')], ['HTTP 403', new Response(UNREGISTERED, { status: 403 })],
@@ -96,6 +102,36 @@ describe('TourAPI', () => {
       eventstartdate: '20261128', eventenddate: '20270110',
     })
     for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ next: { revalidate: 300 } })
+  })
+
+  it('keeps a TourAPI booking link when only an image labels it', async () => {
+    const bookingplace = '<a href="https://ticket.example/show?id=42&amp;day=1"><img src="ticket.png"></a>'
+    fetchMock.mockImplementation(async url => {
+      const request = new URL(String(url))
+      if (request.pathname.endsWith('/detailCommon2')) return tourJson({ item: tourRow }, 1)
+      return request.searchParams.get('contentId') === tourRow.contentid
+        ? tourJson({ item: { contentid: tourRow.contentid, bookingplace } }, 1)
+        : tourJson('', 0)
+    })
+    expect((await (await load()).detail!('2612918'))?.booking).toEqual([
+      { name: '예매 안내', url: 'https://ticket.example/show?id=42&day=1' },
+    ])
+  })
+
+  it('ignores image sources when looking for a booking destination', async () => {
+    const image = '<img src="https://cdn.example/button.png">'
+    const tour = await load()
+    let bookingplace = image
+    fetchMock.mockImplementation(async () => tourJson({ item: { ...tourRow, bookingplace } }, 1))
+    expect((await tour.detail!('2612918'))?.booking).toEqual([])
+    bookingplace = `<a href="ticket.example">${image}</a>`
+    expect((await tour.detail!('2612918'))?.booking).toEqual([{ name: '예매 안내', url: 'http://ticket.example' }])
+  })
+
+  it('keeps the booking destination separate from instructions after a line break', async () => {
+    const bookingplace = 'https://ticket.example/show/42<br>전화예매'
+    fetchMock.mockImplementation(async () => tourJson({ item: { ...tourRow, bookingplace } }, 1))
+    expect((await (await load()).detail!('2612918'))?.booking?.[0].url).toBe('https://ticket.example/show/42')
   })
 
   it('does not show a place that is not a festival', async () => {
@@ -227,6 +263,12 @@ describe('standard datasets', () => {
     expect(await fstvl.collect()).toEqual({ items: [], truncated: false })
   })
 
+  it('rejects an incomplete final page of standard data', async () => {
+    fetchMock.mockResolvedValueOnce(standardJson(Array(1000).fill(festivalRow), 1002))
+      .mockResolvedValueOnce(standardJson([festivalRow], 1002))
+    await expect((await load()).fstvl.collect()).rejects.toThrow('short page')
+  })
+
   it('rejects a no-data answer on a later page that the total implies', async () => {
     const rows = Array.from({ length: 1000 }, (_, i) => ({ ...festivalRow, fstvlNm: `행사 ${i}` }))
     fetchMock.mockImplementation(async url => new URL(String(url)).searchParams.get('pageNo') === '1'
@@ -325,9 +367,14 @@ describe('KOPIS', () => {
 
   it('preserves booking query parameters inside CDATA', async () => {
     const url = 'https://ticket.example/p?show=27&contentsCode=1'
-    const booking = `<relates><relate><relateurl><![CDATA[${url}]]></relateurl></relate></relates>`
-    fetchMock.mockResolvedValue(kopisXml(kopisRow('PF123', booking)))
-    expect((await (await load()).detail!('PF123'))?.booking).toEqual([{ name: '예매처', url }])
+    const booking = `<relates><relate><relateurl><![CDATA[${url}]]></relateurl></relate>
+      <relate><relatenm>극장</relatenm><relateurl>https://venue.example/27</relateurl></relate></relates>`
+    fetchMock.mockImplementation(async url => new URL(String(url)).pathname.endsWith('/pblprfr/PF123')
+      ? kopisXml(kopisRow('PF123', booking))
+      : kopisXml(''))
+    expect((await (await load()).detail!('PF123'))?.booking).toEqual([
+      { name: '예매처', url }, { name: '극장', url: 'https://venue.example/27' },
+    ])
   })
 
   it('shows the performance when the venue lookup fails', async () => {
