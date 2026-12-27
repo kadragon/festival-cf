@@ -144,6 +144,7 @@ function FestivalList({
   )
   const allSources = retainedSources([...sources, ...laterSources])
 
+  const results = useRef<HTMLDivElement>(null)
   const reloadLink = useRef<HTMLAnchorElement>(null)
   const sequence = useRef(0)
   const changedAt = useRef<number[]>([])
@@ -163,7 +164,7 @@ function FestivalList({
   }
 
   return (
-    <div className="wrap results">
+    <div ref={results} className="wrap results">
       <SourceNotice sources={allSources} />
       {outdated ? (
         <div role="status" className="py-16 text-center">
@@ -190,7 +191,7 @@ function FestivalList({
               <EventGroup key={GROUPS[index]} title={GROUPS[index]} items={items} today={today}
                 count={staleCalendar ? undefined : count} initialHasMore={sections.pages[index].hasMore}
                 changedDay={changedDay} restart={restart}
-                reloadLink={reloadLink} next={expected => nextPage(index, expected)} />
+                results={results} reloadLink={reloadLink} next={expected => nextPage(index, expected)} />
             )
           })}
           {changedDay && (staleCalendar || summary.counts.some((count, index) => count > groups[index].length)) && (
@@ -220,25 +221,28 @@ interface GroupProps {
   initialHasMore: boolean
   changedDay: boolean
   restart?: string
+  results: React.RefObject<HTMLDivElement | null>
   reloadLink: React.RefObject<HTMLAnchorElement | null>
   next: ReturnType<typeof createFestivalFeeds>[number]['next']
 }
 
-function EventGroup({ title, items, today, count, initialHasMore, changedDay, restart, reloadLink, next }: GroupProps) {
+function EventGroup({
+  title, items, today, count, initialHasMore, changedDay, restart, results, reloadLink, next,
+}: GroupProps) {
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const focusId = useRef<string | null>(null)
 
-  // Keep keyboard navigation on the first added row, even on the last page.
+  // A split performance can add its first new row to a different group.
   useLayoutEffect(() => {
-    if (!focusId.current || !list.current) return
+    if (!focusId.current || !results.current) return
     const href = `/festivals/${focusId.current}`
-    const added = [...list.current.querySelectorAll('a')].find(link => link.getAttribute('href') === href)
+    const added = [...results.current.querySelectorAll('a')].find(link => link.getAttribute('href') === href)
     added?.focus()
     focusId.current = null
-  }, [items])
+  }, [items, results])
 
   async function loadMore(button: HTMLButtonElement) {
     if (loading) return
