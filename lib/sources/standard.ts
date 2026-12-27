@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { regionFromAddress } from '../areaCodes'
 import { daysFromNowStr } from '../date'
+import { isValidYmd } from '../festivals'
 import { linkFrom, text, type Fields } from './fields'
 import { eventId } from './ids'
 import { collectPages, countedPage, parseJson, requestDirect } from './transport'
@@ -119,6 +120,8 @@ const dayNumber = (ymd: string) =>
  * when stored rows are read, so that a link to one is known to be excluded.
  */
 export function isYearRound({ eventstartdate, eventenddate }: SourceItem): boolean {
+  // An incomplete period cannot establish a year-round program.
+  if (!isValidYmd(eventstartdate) || !isValidYmd(eventenddate)) return false
   return dayNumber(eventenddate) - dayNumber(eventstartdate) + 1 > MAX_PERIOD_DAYS
 }
 

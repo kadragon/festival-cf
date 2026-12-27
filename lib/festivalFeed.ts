@@ -38,26 +38,58 @@ export function shownSources(statuses: SourceStatus[]): SourceStatus[] {
 
 const eventIds = (it: FestivalItem) => [it.contentid, ...(it.mergedIds ?? [])]
 
+interface ShownEvent {
+  contentid: string
+  version?: string
+  match: FestivalItem
+}
+
 // A correction can move an event between groups. Share IDs but not page offsets.
 export function createFestivalFeeds({ query, items, version }: FirstPage) {
-  const shown = new Set(items.flatMap(eventIds))
-  return GROUPS.map((_, index) => createFestivalFeed(query, index, version, shown))
+  const shown = new Map<string, ShownEvent>()
+  function remember(item: FestivalItem, version?: string) {
+    const entry = { contentid: item.contentid, version, match: item }
+    for (const id of eventIds(item)) shown.set(id, entry)
+    return item
+  }
+  for (const item of items) remember(item)
+
+  function additions(rows: FestivalItem[], version?: string) {
+    const added: FestivalItem[] = []
+    for (const row of rows) {
+      const ids = eventIds(row)
+      const matches = ids.map(id => shown.get(id))
+      const seen = matches.find((entry, index) => entry?.contentid === ids[index]) ?? matches.find(Boolean)
+      if (!seen) {
+        added.push(remember(row, version))
+        continue
+      }
+      // Two separate rows in one snapshot prove a former match has split.
+      // Keep the displayed ID and release the other row in either arrival order.
+      if (version && seen.version === version && seen.match.contentid !== row.contentid) {
+        if (!ids.includes(seen.contentid)) {
+          added.push(remember(row, version))
+          continue
+        }
+        added.push(remember(seen.match, version))
+      }
+      // Learn aliases even from skipped rows, without replacing a displayed ID.
+      for (const id of ids) if (shown.get(id)?.contentid !== id) shown.set(id, seen)
+      seen.version = version
+      seen.match = row
+    }
+    return added
+  }
+
+  return GROUPS.map((_, index) => createFestivalFeed(query, index, version, additions))
 }
 
 /** Each group retries the same page after a failed request. */
-function createFestivalFeed(query: string, index: number, version: string, shown: Set<string>) {
+function createFestivalFeed(
+  query: string, index: number, version: string, additions: (rows: FestivalItem[], version?: string) => FestivalItem[],
+) {
   let page = 2
   let restarts = 0
-
-  // When a source comes or goes, one event can return under another source's ID,
-  // so the merged IDs count as well. Every ID is added to `shown`, because a
-  // dropped event can be the only link to its next ID.
-  const isNew = (it: FestivalItem) => {
-    const ids = eventIds(it)
-    const unseen = !ids.some(id => shown.has(id))
-    ids.forEach(id => shown.add(id))
-    return unseen
-  }
 
   return {
     /** Identifies the list that the latest page was cut from. */
@@ -72,7 +104,7 @@ function createFestivalFeed(query: string, index: number, version: string, shown
       const res = await fetch(`/api/festivals?${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as Partial<FestivalListPage>
-      const items = (data.items ?? []).filter(isNew)
+      const items = additions(data.items ?? [], data.version)
       const result = { items, sources: data.sources ?? [], summary: data.summary }
       // A sibling restart already read page one. Follow a different snapshot
       // when it offers more rows, but don't withdraw a group on a stale reply.
