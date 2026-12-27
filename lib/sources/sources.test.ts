@@ -98,6 +98,14 @@ describe('TourAPI', () => {
     for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ next: { revalidate: 300 } })
   })
 
+  it('keeps a TourAPI booking link when only an image labels it', async () => {
+    const bookingplace = '<a href="https://ticket.example/show?id=42&amp;day=1"><img src="ticket.png"></a>'
+    fetchMock.mockImplementation(async () => tourJson({ item: { ...tourRow, bookingplace } }, 1))
+    expect((await (await load()).detail!('2612918'))?.booking).toEqual([
+      { name: '예매 안내', url: 'https://ticket.example/show?id=42&day=1' },
+    ])
+  })
+
   it('does not show a place that is not a festival', async () => {
     fetchMock.mockImplementation(async () => tourJson({ item: [{ ...tourRow, contenttypeid: '12' }] }, 1))
     expect(await (await load()).detail!('126508')).toBeNull()
