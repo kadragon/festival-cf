@@ -86,6 +86,34 @@ it('stops waiting for a slow source without losing the collection', async () => 
   expect(await load()).toMatchObject({ state: 'ok', items: [{ contentid: 'a' }] })
 })
 
+it('serves a completed collection at the deadline while KV is still writing it', async () => {
+  let finish = () => {}
+  kv.put.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+  collect.mockResolvedValue(rows('ready'))
+  const first = load()
+  await vi.advanceTimersByTimeAsync(4_000)
+  const result = await first
+  finish()
+  await Promise.all(pending)
+  expect(result).toMatchObject({ state: 'ok', items: [{ contentid: 'ready' }] })
+})
+
+it('checks for a first collection completed during the last polling interval', async () => {
+  vi.resetModules()
+  const { loadSource } = await import('./snapshot')
+  let finish = (_: CollectResult) => {}
+  collect.mockReturnValue(new Promise(resolve => { finish = resolve }))
+  const options = { ttl: HOUR, collect }
+  const first = loadSource('fstvl', options)
+  await vi.advanceTimersByTimeAsync(100)
+  const second = loadSource('fstvl', options)
+  await vi.advanceTimersByTimeAsync(3_950)
+  expect(await first).toMatchObject({ state: 'pending' })
+  finish(rows('ready'))
+  await vi.advanceTimersByTimeAsync(50)
+  expect(await second).toMatchObject({ state: 'ok', items: [{ contentid: 'ready' }] })
+})
+
 it('collects once for requests that arrive during the first collection', async () => {
   let finish = (_: CollectResult) => {}
   collect.mockReturnValue(new Promise(resolve => { finish = resolve }))

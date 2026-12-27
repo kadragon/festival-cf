@@ -59,13 +59,15 @@ class RetryableError extends Error {}
 async function getText(
   source: string, url: string, mode: RequestMode, headers?: HeadersInit
 ): Promise<string> {
-  let res: Response
+  let res: Response | undefined
   let body: string
   try {
     res = await fetch(url, { ...cachePolicy(mode), headers, signal: AbortSignal.timeout(TIMEOUTS[mode]) })
     body = await res.text()
   } catch (err) {
-    throw new RetryableError(`${source} ${err instanceof Error ? err.name : 'request failed'}`)
+    if (!res || res.ok) throw new RetryableError(`${source} ${err instanceof Error ? err.name : 'request failed'}`)
+    // An unreadable error body loses the optional reason, not the HTTP status.
+    body = ''
   }
   if (res.status >= 500) throw new RetryableError(`${source} HTTP ${res.status}`)
   if (!res.ok) {
@@ -169,9 +171,17 @@ export async function collectPages<T>(
   let hasMore = first.hasMore
   for (let next = 2; hasMore && next <= limit; next += batch) {
     const size = Math.min(batch, limit - next + 1)
-    const pages = await Promise.all(Array.from({ length: size }, (_, i) => fetchPage(next + i)))
-    for (const page of pages) rows.push(...page.rows)
-    hasMore = pages.every(page => page.hasMore)
+    // KOPIS has no total. Observe failures immediately, but only require pages
+    // up to the first short one, regardless of which request finishes first.
+    const pages = Array.from({ length: size }, (_, i) =>
+      fetchPage(next + i).catch((error: unknown) => ({ error })))
+    for (const pending of pages) {
+      const page = await pending
+      if ('error' in page) throw page.error
+      rows.push(...page.rows)
+      if (!page.hasMore && first.lastPage === undefined) return { rows, truncated: false }
+      hasMore &&= page.hasMore
+    }
   }
   return { rows, truncated: hasMore }
 }

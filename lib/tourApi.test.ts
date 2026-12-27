@@ -156,6 +156,38 @@ describe('fetchFestivals', () => {
     expect(shown.map(it => it.contentid).sort()).toEqual(rows.map(it => it.contentid))
   })
 
+  it('learns new merged IDs on earlier pages before the primary source drops out', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => item({
+      contentid: `tour-${i}`, title: String(i), sources: ['tour'],
+      areacode: '서울', sigungucode: '중구', eventstartdate: '20261224', eventenddate: '20261231',
+    }))
+    storeSnapshot('tour', rows)
+    for (const id of ['fstvl', 'kcisa', 'kopis', 'event'] as const) storeSnapshot(id, [])
+    const { fetchFestivals } = await api()
+    const { GET } = await import('@/app/api/festivals/route')
+    const before = await fetchFestivals('')
+    const feed = createFestivalFeeds({ query: 'date=all', items: before.items.slice(0, 4), version: before.version })[1]
+    vi.stubGlobal('fetch', (url: string) => {
+      const request = new NextRequest(new URL(url, 'https://example.org'))
+      if (request.nextUrl.searchParams.get('page') === '3') {
+        vi.setSystemTime(Date.now() + 60_000)
+        storeSnapshot('tour', rows.slice(1))
+      }
+      return GET(request)
+    })
+
+    // A second source joins the first event without changing any card text.
+    vi.setSystemTime(Date.now() + 60_000)
+    storeSnapshot('fstvl', [{ ...rows[0], sources: ['fstvl'], contentid: 'fstvl-a' }])
+    const shown = before.items.slice(0, 4)
+    for (let i = 0; i < 8; i++) {
+      const step = await feed.next()
+      shown.push(...step.items)
+      if (!step.hasMore) break
+    }
+    expect(shown.map(it => it.title).sort()).toEqual(rows.map(it => it.title).sort())
+  })
+
   it('changes the list version within a day when the events change', async () => {
     const { fetchFestivals } = await api()
     const { version } = await fetchFestivals('')
@@ -185,6 +217,17 @@ describe('fetchFestivals', () => {
     const after = await (await api()).fetchFestivals('')
     expect(after.items).toEqual([{ ...row, ...correction }])
     expect(after.version !== before.version).toBe(changes)
+  })
+
+  it('invalidates a card when the venue is its only location and changes', async () => {
+    const version = async (addr2: string) => {
+      storeSnapshot('kcisa', [item({
+        contentid: '1', title: '음악회', sources: ['kcisa'], addr2,
+        eventstartdate: '20261224', eventenddate: '20261231',
+      })])
+      return (await (await api()).fetchFestivals('')).version
+    }
+    expect(await version('대극장')).not.toBe(await version('소극장'))
   })
 
   it('filters by region and ignores an unknown one', async () => {
@@ -223,6 +266,21 @@ describe('fetchFestivals', () => {
     expect(pages.map(it => it.items.length)).toEqual([50, 50, 24, 0])
     expect(pages.map(it => it.hasMore)).toEqual([true, true, false, false])
     expect(new Set(pages.flatMap(it => it.items.map(row => row.contentid))).size).toBe(124)
+  })
+
+  it('drops retired links when loading the list crosses the KCISA cutoff', async () => {
+    vi.setSystemTime(new Date('2027-02-11T23:59:59+09:00'))
+    storeSnapshot('kcisa', [item({
+      contentid: '7', title: '행사', sources: ['kcisa'], eventstartdate: '20270211', eventenddate: '20270213',
+    })])
+    routes.KorService2 = () => {
+      vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
+      return tourJson({ item: [{ ...tourRow, eventenddate: '20270213' }] }, 1)
+    }
+    const { items, sources, today } = await (await api()).fetchFestivals('')
+    expect(today).toBe('20270212')
+    expect(items.map(it => it.contentid)).toEqual(['tour-2612918'])
+    expect(states(sources)).not.toHaveProperty('kcisa')
   })
 
   it('stops asking KCISA on the day the portal closes', async () => {

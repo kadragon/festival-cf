@@ -42,6 +42,23 @@ describe('TourAPI', () => {
     expect(await tour.collect()).toEqual({ items: [], truncated: false })
   })
 
+  it('keeps page offsets stable across KST midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-24T23:59:59+09:00'))
+    fetchMock.mockImplementation(async url => {
+      const params = new URL(String(url)).searchParams
+      const page = Number(params.get('pageNo'))
+      // The older window includes an ended row before the two current ones.
+      const current = ['1', '2'].map(contentid => ({ ...tourRow, contentid }))
+      const rows = params.get('eventStartDate') === '20251224'
+        ? [{ ...tourRow, eventstartdate: '20251224', eventenddate: '20251224' }, ...current]
+        : current
+      vi.setSystemTime(new Date('2026-12-25T00:00:00+09:00'))
+      return tourJson({ item: rows.slice(page - 1, page) }, rows.length)
+    })
+    const { items } = await (await load()).collect()
+    expect(items.map(it => it.contentid)).toEqual(['tour-1', 'tour-2'])
+  })
+
   it('pages on by the number of rows the service allows', async () => {
     fetchMock.mockImplementation(async url => {
       const page = Number(new URL(String(url)).searchParams.get('pageNo'))
@@ -97,6 +114,15 @@ describe('transport', () => {
     const error = await (await import('./tour')).tour.collect().catch(err => err)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(JSON.stringify([error.message, vi.mocked(console.warn).mock.calls])).not.toContain(key)
+  })
+
+  it('does not retry a refusal when its body stream breaks', async () => {
+    stubServer({ DATA_GO_KR_APIKEY: key })
+    fetchMock.mockImplementation(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError('disconnected')) },
+    }), { status: 403 }))
+    await expect((await import('./tour')).tour.collect()).rejects.toThrow('TourAPI HTTP 403')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('names the refusal code of data.go.kr', async () => {
@@ -247,6 +273,24 @@ describe('KOPIS', () => {
     const { items, truncated } = await (await load()).collect()
     expect(items).toHaveLength(207)
     expect(truncated).toBe(false)
+  })
+
+  it('ignores failures beyond the first short page but rejects a missing required page', async () => {
+    const kopis = await load()
+    const full = Array.from({ length: 100 }, (_, i) => kopisRow(`PF${i}`)).join('')
+    let second = kopisRow('PF100')
+    fetchMock.mockImplementation(async url => {
+      const page = new URL(String(url)).searchParams.get('cpage')
+      if (page === '1') return kopisXml(full)
+      if (page === '2') return kopisXml(second)
+      return new Response(null, { status: 503 })
+    })
+    const result = await kopis.collect()
+    expect(result.items).toHaveLength(101)
+    expect(result.truncated).toBe(false)
+
+    second = full
+    await expect(kopis.collect()).rejects.toThrow('KOPIS HTTP 503')
   })
 
   it('reports truncation at the page limit', async () => {

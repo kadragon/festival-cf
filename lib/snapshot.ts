@@ -117,13 +117,19 @@ async function refresh(id: SourceId, collect: () => Promise<CollectResult>, kv?:
   }
 }
 
+// A collection can be in memory before its KV write finishes.
+function refreshResult(id: SourceId, startedAt: number): Held | null {
+  const held = memory.get(id)
+  return held && Math.max(held.snapshot?.collectedAt ?? 0, held.failedAt) >= startedAt ? held : null
+}
+
 /** Wait for the first collection that another request of this isolate runs. */
 async function watchMemory(id: SourceId): Promise<Held | null> {
   const startedAt = refreshStarted.get(id)!
   const until = Date.now() + WAIT_LIMIT
-  while (Date.now() < until && refreshStarted.has(id)) {
-    const held = memory.get(id)
-    if (held && Math.max(held.snapshot?.collectedAt ?? 0, held.failedAt) >= startedAt) return held
+  while (refreshStarted.has(id)) {
+    const held = refreshResult(id, startedAt)
+    if (held || Date.now() >= until) return held
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   return null
@@ -166,7 +172,8 @@ export async function loadSource(id: SourceId, { ttl, collect }: LoadOptions): P
     if (refreshStarted.has(id)) return { id, state: 'pending', collectedAt: null, truncated: false, items: [] }
   }
 
-  refreshStarted.set(id, Date.now())
+  const startedAt = Date.now()
+  refreshStarted.set(id, startedAt)
 
   const task = refresh(id, collect, kv)
   // Keep the collection alive when the page stops waiting for it.
@@ -178,7 +185,7 @@ export async function loadSource(id: SourceId, { ttl, collect }: LoadOptions): P
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), WAIT_LIMIT) })
   try {
-    const fresh = await Promise.race([task, waited])
+    const fresh = await Promise.race([task, waited]) ?? refreshResult(id, startedAt)
     if (fresh) return describe(id, fresh, false)
     return usable
       ? describe(id, held, true)
