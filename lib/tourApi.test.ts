@@ -219,6 +219,17 @@ describe('fetchFestivals', () => {
     expect(after.version !== before.version).toBe(changes)
   })
 
+  it('invalidates a card when the venue is its only location and changes', async () => {
+    const version = async (addr2: string) => {
+      storeSnapshot('kcisa', [item({
+        contentid: '1', title: '음악회', sources: ['kcisa'], addr2,
+        eventstartdate: '20261224', eventenddate: '20261231',
+      })])
+      return (await (await api()).fetchFestivals('')).version
+    }
+    expect(await version('대극장')).not.toBe(await version('소극장'))
+  })
+
   it('filters by region and ignores an unknown one', async () => {
     const { fetchFestivals } = await api()
     expect((await fetchFestivals('부산')).items.map(it => it.contentid)).toEqual(['tour-2612918'])

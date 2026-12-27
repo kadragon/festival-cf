@@ -49,7 +49,7 @@ const load = (id: SourceId) => {
  */
 function listVersion(items: FestivalItem[], today: string): string {
   const cards = items.map(it =>
-    [it.contentid, it.mergedIds?.toSorted(), it.title, it.addr1, it.eventstartdate, it.eventenddate,
+    [it.contentid, it.mergedIds?.toSorted(), it.title, it.addr1 || it.addr2, it.eventstartdate, it.eventenddate,
       it.firstimage, it.imageWhole, it.kind, it.areacode, it.sigungucode])
   return createHash('sha256').update(JSON.stringify([today, cards])).digest('hex').slice(0, 12)
 }
