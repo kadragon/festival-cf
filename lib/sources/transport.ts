@@ -59,13 +59,15 @@ class RetryableError extends Error {}
 async function getText(
   source: string, url: string, mode: RequestMode, headers?: HeadersInit
 ): Promise<string> {
-  let res: Response
+  let res: Response | undefined
   let body: string
   try {
     res = await fetch(url, { ...cachePolicy(mode), headers, signal: AbortSignal.timeout(TIMEOUTS[mode]) })
     body = await res.text()
   } catch (err) {
-    throw new RetryableError(`${source} ${err instanceof Error ? err.name : 'request failed'}`)
+    if (!res || res.ok) throw new RetryableError(`${source} ${err instanceof Error ? err.name : 'request failed'}`)
+    // An unreadable error body loses the optional reason, not the HTTP status.
+    body = ''
   }
   if (res.status >= 500) throw new RetryableError(`${source} HTTP ${res.status}`)
   if (!res.ok) {

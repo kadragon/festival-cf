@@ -116,6 +116,15 @@ describe('transport', () => {
     expect(JSON.stringify([error.message, vi.mocked(console.warn).mock.calls])).not.toContain(key)
   })
 
+  it('does not retry a refusal when its body stream breaks', async () => {
+    stubServer({ DATA_GO_KR_APIKEY: key })
+    fetchMock.mockImplementation(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError('disconnected')) },
+    }), { status: 403 }))
+    await expect((await import('./tour')).tour.collect()).rejects.toThrow('TourAPI HTTP 403')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('names the refusal code of data.go.kr', async () => {
     stubServer({ DATA_GO_KR_APIKEY: key })
     fetchMock.mockResolvedValue(new Response(UNREGISTERED, { status: 403 }))
