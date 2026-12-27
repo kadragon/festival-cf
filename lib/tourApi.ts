@@ -45,10 +45,12 @@ const load = (id: SourceId) => {
 /**
  * Group offsets can shift at KST midnight even if the regional order and
  * card fields are unchanged. Use the same day that determined membership.
+ * Replay earlier pages when an event gains another ID the feed must remember.
  */
 function listVersion(items: FestivalItem[], today: string): string {
   const cards = items.map(it =>
-    [it.contentid, it.title, it.addr1, it.eventstartdate, it.eventenddate, it.firstimage, it.imageWhole, it.kind, it.areacode, it.sigungucode])
+    [it.contentid, it.mergedIds?.toSorted(), it.title, it.addr1, it.eventstartdate, it.eventenddate,
+      it.firstimage, it.imageWhole, it.kind, it.areacode, it.sigungucode])
   return createHash('sha256').update(JSON.stringify([today, cards])).digest('hex').slice(0, 12)
 }
 

@@ -156,6 +156,38 @@ describe('fetchFestivals', () => {
     expect(shown.map(it => it.contentid).sort()).toEqual(rows.map(it => it.contentid))
   })
 
+  it('learns new merged IDs on earlier pages before the primary source drops out', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => item({
+      contentid: `tour-${i}`, title: String(i), sources: ['tour'],
+      areacode: '서울', sigungucode: '중구', eventstartdate: '20261224', eventenddate: '20261231',
+    }))
+    storeSnapshot('tour', rows)
+    for (const id of ['fstvl', 'kcisa', 'kopis', 'event'] as const) storeSnapshot(id, [])
+    const { fetchFestivals } = await api()
+    const { GET } = await import('@/app/api/festivals/route')
+    const before = await fetchFestivals('')
+    const feed = createFestivalFeeds({ query: 'date=all', items: before.items.slice(0, 4), version: before.version })[1]
+    vi.stubGlobal('fetch', (url: string) => {
+      const request = new NextRequest(new URL(url, 'https://example.org'))
+      if (request.nextUrl.searchParams.get('page') === '3') {
+        vi.setSystemTime(Date.now() + 60_000)
+        storeSnapshot('tour', rows.slice(1))
+      }
+      return GET(request)
+    })
+
+    // A second source joins the first event without changing any card text.
+    vi.setSystemTime(Date.now() + 60_000)
+    storeSnapshot('fstvl', [{ ...rows[0], sources: ['fstvl'], contentid: 'fstvl-a' }])
+    const shown = before.items.slice(0, 4)
+    for (let i = 0; i < 8; i++) {
+      const step = await feed.next()
+      shown.push(...step.items)
+      if (!step.hasMore) break
+    }
+    expect(shown.map(it => it.title).sort()).toEqual(rows.map(it => it.title).sort())
+  })
+
   it('changes the list version within a day when the events change', async () => {
     const { fetchFestivals } = await api()
     const { version } = await fetchFestivals('')
