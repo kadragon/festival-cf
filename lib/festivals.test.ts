@@ -74,6 +74,7 @@ it('leaves out incomplete, invalid and expired dates', () => {
     fest('missing', '', ''),
     fest('no-start', '', SUN),
     fest('no-end', SUN, ''),
+    fest('ended-thursday', '20261120', '20261126'),
     fest('expired', '20261120', '20261127'),
     fest('reversed', SUN, SAT),
     fest('short', '2026112', SUN),
