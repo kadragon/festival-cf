@@ -7,10 +7,12 @@ import {
 import { item, type SourceId, type SourceItem } from './sources/types'
 
 const store = new Map<string, string>()
+const readKv = vi.fn(async (key: string) => JSON.parse(store.get(key) ?? 'null'))
+vi.mock('next/cache', () => ({ unstable_cache: (load: unknown) => load }))
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: () => ({
     env: { NEXT_INC_CACHE_KV: {
-      get: async (key: string) => JSON.parse(store.get(key) ?? 'null'),
+      get: readKv,
       put: async (key: string, value: string) => { store.set(key, value) },
     } },
     ctx: { waitUntil: () => {} },
@@ -443,6 +445,27 @@ describe('fetchFestivalDetail', () => {
       state: 'found', detail: { contentid, title: '새 공연' },
       storedAt: source === 'kopis' ? new Date().toISOString() : null,
     })
+  })
+
+  it('bounds repeated misses without delaying other links or extending the miss on every read', async () => {
+    const current = item({ contentid: 'event-1', title: '공연', sources: ['event'] })
+    const missing = 'event-1111111111111111'
+    storeSnapshot('event', [current])
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail(current.contentid)).toMatchObject({ state: 'found' })
+    readKv.mockClear()
+    for (let i = 0; i < 5; i++) {
+      expect(await fetchFestivalDetail(missing)).toEqual({ state: 'missing' })
+      vi.setSystemTime(Date.now() + 200)
+    }
+    expect(readKv).toHaveBeenCalledTimes(2)
+
+    storeSnapshot('event', [{ ...current, contentid: missing }])
+    expect(await fetchFestivalDetail(missing)).toMatchObject({ state: 'found', detail: { contentid: missing } })
+    expect(await fetchFestivalDetail('event-2')).toEqual({ state: 'missing' })
+    vi.setSystemTime(Date.now() + 1)
+    storeSnapshot('event', [{ ...current, contentid: 'event-3' }])
+    expect(await fetchFestivalDetail('event-3')).toMatchObject({ state: 'found' })
   })
 
   it('dates a stale standard detail and leaves missing links unconfirmed', async () => {

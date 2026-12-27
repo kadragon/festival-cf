@@ -6,6 +6,7 @@ const RETRY_AFTER = 10 * MINUTE
 /** How long one page view may wait for a source that has no usable snapshot. */
 const WAIT_LIMIT = 4_000
 const MEMORY_TTL = MINUTE
+const MISS_TTL = 1000
 
 interface Snapshot {
   items: SourceItem[]
@@ -34,7 +35,7 @@ export interface SourceResult extends SourceStatus {
   items: SourceItem[]
 }
 
-const memory = new Map<SourceId, Held & { readAt: number }>()
+const memory = new Map<SourceId, Held & { readAt: number; checkedId?: string }>()
 // Start times only. Workers cannot safely share one request's I/O promise with another.
 const refreshStarted = new Map<SourceId, number>()
 const REFRESH_WINDOW = 30_000
@@ -73,27 +74,31 @@ async function putStored(key: string, value: Snapshot | number, kv?: KVNamespace
 }
 
 /** Keep the newest success and the newest failure known to this isolate. */
-function remember(id: SourceId, snapshot: Snapshot | null, failedAt: number): Held {
+function remember(id: SourceId, snapshot: Snapshot | null, failedAt: number, checkedId?: string): Held {
   const held = memory.get(id)
   const newer = (snapshot?.collectedAt ?? 0) > (held?.snapshot?.collectedAt ?? 0) ? snapshot : held?.snapshot
   const next = { snapshot: newer ?? null, failedAt: Math.max(failedAt, held?.failedAt ?? 0) }
-  memory.set(id, { ...next, readAt: Date.now() })
+  memory.set(id, { ...next, readAt: Date.now(), checkedId })
   return next
 }
 
-async function readStored(id: SourceId, kv?: KVNamespace): Promise<Held> {
+async function readStored(id: SourceId, kv?: KVNamespace, contentid?: string): Promise<Held> {
   const [snapshot, failedAt] = await Promise.all([
     getStored<Snapshot>(kvKey(id), kv), getStored<number>(failureKey(id), kv),
   ])
-  return remember(id, snapshot, failedAt ?? 0)
+  return remember(id, snapshot, failedAt ?? 0, snapshot ? contentid : undefined)
 }
 
 async function read(id: SourceId, kv?: KVNamespace, contentid?: string): Promise<Held> {
   const held = memory.get(id)
   // A link from another Worker may already be in KV but absent from local memory.
-  if (held?.snapshot && Date.now() - held.readAt < MEMORY_TTL &&
-      (!contentid || held.snapshot.items.some(it => it.contentid === contentid))) return held
-  return readStored(id, kv)
+  if (held?.snapshot) {
+    const age = Date.now() - held.readAt
+    // Remember only the last link checked against KV, never a list-wide miss.
+    if (contentid && contentid === held.checkedId && age < MISS_TTL) return held
+    if (age < MEMORY_TTL && (!contentid || held.snapshot.items.some(it => it.contentid === contentid))) return held
+  }
+  return readStored(id, kv, contentid)
 }
 
 /** Collect and store. A failure leaves the last good items in place. */

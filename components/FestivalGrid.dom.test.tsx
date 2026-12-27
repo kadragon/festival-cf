@@ -592,3 +592,144 @@ it.each([true, false])('keeps a changed calendar across a concurrent unchanged p
   expect(loadButton(2)).toBeTruthy()
   expect(cards()).toHaveLength(10)
 })
+
+it('opens a new group when an automatic replay confirms a third calendar after a sibling finishes', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const slow = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(slow.promise)
+  await act(async () => loadButton(0).click())
+
+  dates['now-5'] = [today, '20261210']
+  const v2 = { version: 'v2', summary: calendar(Object.values(dates), filters, today) }
+  const ongoing = (i: number) => ({ ...fest(`now-${i}`), eventenddate: '20261210' })
+  const last = { ...v2, items: [4, 5].map(ongoing), hasMore: false }
+  fetchMock.mockResolvedValueOnce(Response.json(last))
+  await act(async () => loadButton(1).click())
+  fetchMock.mockResolvedValueOnce(Response.json({ ...v2, items: [0, 1, 2, 3].map(ongoing), hasMore: true }))
+  fetchMock.mockResolvedValueOnce(Response.json(last))
+  await act(async () => loadButton(1).click())
+  expect(loadButton(1)).toBeNull()
+
+  delete dates['end-4']
+  dates.soon = ['20261129', '20261201']
+  const v3 = { version: 'v3', summary: calendar(Object.values(dates), filters, today), hasMore: false }
+  fetchMock.mockResolvedValueOnce(Response.json({ ...v3, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)) }))
+  await act(async () => slow.resolve(Response.json({ ...v3, items: [] })))
+  expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('page=1&group=0')
+  expect(sections().map(group => group[0])).toContain('곧 시작')
+
+  const [eventstartdate, eventenddate] = dates.soon
+  fetchMock.mockResolvedValueOnce(Response.json({ ...v3, items: [{ ...fest('soon'), eventstartdate, eventenddate }] }))
+  await act(async () => loadButton(2).click())
+  expect(cards()).toContain('soon')
+})
+
+it('keeps a new group when a retained group with zero current rows loads an unchanged page', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const ongoing = periods.filter(([, end]) => end === '20261210')
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v2', hasMore: false,
+    summary: calendar([...ongoing, ['20261129', '20261201']], filters, today),
+  }))
+  await act(async () => loadButton(1).click())
+  expect(loadButton(2)).toBeTruthy()
+
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [fest('end-4')], version: 'v1', hasMore: false, summary: calendar(periods, filters, today),
+  }))
+  await act(async () => loadButton(0).click())
+  expect(sections().map(group => group[0])).toContain('곧 시작')
+})
+
+it.each([true, false])('keeps a sibling change during an unchanged replay (sibling requested first: %s)', async siblingFirst => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const v2 = { version: 'v2', summary: calendar(periods, filters, today) }
+  const first = Promise.withResolvers<Response>()
+  const replay = Promise.withResolvers<Response>()
+  const sibling = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(siblingFirst ? sibling.promise : replay.promise)
+    .mockReturnValueOnce(siblingFirst ? replay.promise : sibling.promise)
+  await act(async () => loadButton(0).click())
+  if (siblingFirst) await act(async () => loadButton(1).click())
+  await act(async () => first.resolve(Response.json({ ...v2, items: [fest('end-0')], hasMore: false })))
+  expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('page=1&group=0')
+  if (!siblingFirst) await act(async () => loadButton(1).click())
+  await act(async () => sibling.resolve(Response.json({
+    version: 'v3', summary: calendar([...periods, ['20261129', '20261201']], filters, today),
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], hasMore: false,
+  })))
+  expect(loadButton(2)).toBeTruthy()
+  fetchMock.mockResolvedValueOnce(Response.json({ ...v2, items: [fest('end-4')], hasMore: false }))
+  await act(async () => replay.resolve(Response.json({
+    ...v2, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)), hasMore: true,
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2)).toBeTruthy()
+})
+
+it('adopts a return to the original calendar on an automatic replay', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  fetchMock.mockResolvedValueOnce(Response.json({
+    version: 'v2', summary: calendar([...periods, ['20261129', '20261201']], filters, today),
+    items: [fest('end-0')], hasMore: false,
+  }))
+  const original = { version: 'v1', summary: calendar(periods, filters, today) }
+  const first = { ...original, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)), hasMore: true }
+  fetchMock.mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(Response.json(first))
+    .mockResolvedValueOnce(Response.json({ ...original, items: [fest('end-4')], hasMore: false }))
+  await act(async () => loadButton(0).click())
+  expect(fetchMock.mock.calls[1][0]).toContain('page=1&group=0')
+  expect(host.querySelector('.summary')?.textContent).toContain('10건')
+  expect(sections()).toHaveLength(2)
+})
+
+it('accepts a newer replay when a sibling reconfirms the active calendar between its two replies', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  delete dates['now-4']
+  const v2 = { version: 'v2', summary: calendar(Object.values(dates), filters, today), hasMore: false }
+  delete dates['end-4']
+  dates.soon = ['20261129', '20261201']
+  dates.later = ['20261202', '20261204']
+  const v3 = { version: 'v3', summary: calendar(Object.values(dates), filters, today), hasMore: false }
+
+  const endings = Promise.withResolvers<Response>()
+  const replayOngoing = Promise.withResolvers<Response>()
+  const replayEndings = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(endings.promise)
+    .mockResolvedValueOnce(Response.json({ ...v2, items: [] }))
+    .mockReturnValueOnce(replayOngoing.promise)
+    .mockReturnValueOnce(replayEndings.promise)
+  await act(async () => loadButton(0).click())
+  await act(async () => loadButton(1).click())
+  await act(async () => endings.resolve(Response.json({ ...v3, items: [] })))
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/api/festivals?page=2&group=0&date=all', '/api/festivals?page=2&group=1&date=all',
+    '/api/festivals?page=1&group=1&date=all', '/api/festivals?page=1&group=0&date=all',
+  ])
+
+  await act(async () => replayOngoing.resolve(Response.json({
+    ...v2, items: [0, 1, 2, 3].map(i => ({ ...fest(`now-${i}`), eventenddate: '20261210' })),
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('9건')
+  await act(async () => replayEndings.resolve(Response.json({
+    ...v3, items: [0, 1, 2, 3].map(i => fest(`end-${i}`)),
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('10건')
+  expect(host.querySelector('.days button')?.textContent).toContain('8건')
+  expect(loadButton(0)).toBeNull()
+  expect(loadButton(2)).toBeTruthy()
+})
