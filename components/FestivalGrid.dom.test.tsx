@@ -566,3 +566,29 @@ it('warns when a later collection is truncated while retaining the first collect
   expect(host.textContent).toContain('행사가 많아 일부가 빠졌을 수 있습니다')
   expect(host.querySelector('footer')?.textContent).toContain('09:00 기준')
 })
+
+it.each([true, false])('keeps a changed calendar across a concurrent unchanged page (old reply first: %s)', async oldFirst => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const changed = Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v2', hasMore: false,
+    summary: calendar([...periods, ['20261129', '20261130']], filters, today),
+  })
+  const unchanged = Response.json({
+    items: [fest('end-4')], version: 'v1', hasMore: false, summary: calendar(periods, filters, today),
+  })
+  const first = Promise.withResolvers<Response>()
+  const second = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  await act(async () => loadButton(1).click())
+  await act(async () => loadButton(0).click())
+  const showChange = () => first.resolve(changed)
+  const showOriginal = () => second.resolve(unchanged)
+  await act(async () => oldFirst ? showOriginal() : showChange())
+  await act(async () => oldFirst ? showChange() : showOriginal())
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2)).toBeTruthy()
+  expect(cards()).toHaveLength(10)
+})

@@ -38,7 +38,7 @@ interface ListProps extends Props {
   mixed?: Snapshot
   staleCalendar: boolean
   run: number
-  onListChange: (snapshot: Snapshot) => void
+  onListChange: (snapshot: Snapshot, expected: string) => void
 }
 
 /**
@@ -55,8 +55,8 @@ export default function FestivalGrid(props: Props) {
   const sameWeek = weekendRange(today).sunday === weekendRange(sections.today).sunday
   const leads = sameWeek ? sections.leads.filter(it => it.eventenddate >= today) : []
   const [first, setFirst] = useState({ sections, version, query, run: 0 })
-  const [latest, setLatest] = useState<Snapshot & { changed: boolean }>()
-  const mixed = latest?.run === first.run && latest.changed ? latest : undefined
+  const [latest, setLatest] = useState<Snapshot>()
+  const mixed = latest?.run === first.run ? latest : undefined
   const summary = mixed?.summary?.days[0].day === today ? mixed.summary : initialSummary
   // Only the initial snapshot has full periods for regrouping at midnight.
   // A later calendar still knows individual dates inside its original strip.
@@ -66,17 +66,15 @@ export default function FestivalGrid(props: Props) {
     ? initialSummary.days.map(({ day }) => priorDays.find(entry => entry.day === day) ?? { day })
     : summary.days
   // A late response must not overwrite a newer run or a sibling's newer counts.
-  const onListChange = useCallback((snapshot: Snapshot) => {
+  const onListChange = useCallback((snapshot: Snapshot, expected: string) => {
     setLatest(prev => {
-      if (prev && prev.run > snapshot.run) return prev
-      const current = prev?.run === snapshot.run ? prev : undefined
-      const changed = current?.changed || snapshot.version !== version
-      // Even a same-version page confirms its calendar. Keep rows from a
-      // slower response, but never let it withdraw a newly confirmed group.
-      const newest = current && current.request > snapshot.request ? current : snapshot
-      return { ...newest, changed }
+      if (prev && (prev.run > snapshot.run || (prev.run === snapshot.run && prev.request > snapshot.request))) return prev
+      // A matching page can confirm the active calendar, but a concurrent
+      // page still on the old version cannot reinstate it.
+      if (snapshot.version === expected && (prev?.run !== snapshot.run || prev.version !== expected)) return prev
+      return snapshot
     })
-  }, [version])
+  }, [])
   if (first.sections !== sections) {
     const same = first.version === version && first.query === query && !mixed
     setFirst({ sections, version, query, run: same ? first.run : first.run + 1 })
@@ -151,7 +149,7 @@ function FestivalList({
     const previous = expected ?? feed.version
     const step = await feed.next(previous)
     if (!step.retryVersion && (step.summary || feed.version !== previous)) {
-      onListChange({ run, request, version: feed.version, summary: step.summary })
+      onListChange({ run, request, version: feed.version, summary: step.summary }, previous)
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
     setLaterSources(prev => retainedSources([...prev, ...step.sources]))
