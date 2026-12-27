@@ -42,6 +42,11 @@ describe('mergeEvents', () => {
     expect(ids(mergeEvents([row('tour', 'tour-1'), row('fstvl', 'fstvl-a', fields)]))).toEqual(['tour-1', 'fstvl-a'])
   })
 
+  it('keeps events at a matching venue apart when neither source identifies the region', () => {
+    const place = { areacode: '', sigungucode: '', addr2: '시민회관' }
+    expect(mergeEvents([row('kopis', 'kopis-PF1', place), row('event', 'event-a', place)])).toHaveLength(2)
+  })
+
   it('needs the same venue for performances even in one district', () => {
     const show = { title: '호두까기인형', sigungucode: '강남구', areacode: '서울' }
     const items = [
@@ -140,7 +145,7 @@ describe('mergeEvents', () => {
   })
 
   it('does not treat a title made only of a year and an edition as a match', () => {
-    const items = [row('tour', 'tour-1', { title: '제3회 2026' }), row('fstvl', 'fstvl-a', { title: '제4회 2026' })]
+    const items = [row('tour', 'tour-1', { title: '제3회 2026' }), row('fstvl', 'fstvl-a', { title: '제3회 2026' })]
     expect(mergeEvents(items)).toHaveLength(2)
   })
 })

@@ -441,6 +441,27 @@ it('keeps a new sibling reachable when another server still has the earlier empt
   expect(loadButton(2)).toBeNull()
 })
 
+it('removes the retry option when a newer list has no upcoming events', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  dates.soon = ['20261129', '20261201']
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v2', hasMore: false,
+    summary: calendar(Object.values(dates), filters, today),
+  }))
+  await act(async () => loadButton(1).click())
+  fetchMock.mockResolvedValueOnce(new Response('', { status: 502 }))
+  await act(async () => loadButton(2).click())
+  expect(loadButton(2).textContent).toBe('다시 시도하기')
+
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [fest('new')], version: 'v3', hasMore: false, summary: calendar([[today, '20261129']], filters, today),
+  }))
+  await act(async () => loadButton(0).click())
+  expect(sections().map(group => group[0])).not.toContain('곧 시작')
+})
+
 it('can read beyond the preview when a provider restores a previous snapshot', async () => {
   await openTwoGroups()
   await expand('v2', ['end-4'])
