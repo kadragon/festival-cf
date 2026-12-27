@@ -143,13 +143,13 @@ function FestivalList({
   const reloadLink = useRef<HTMLAnchorElement>(null)
   const sequence = useRef(0)
   const version = mixed?.version ?? initialVersion
-  async function nextPage(index: number, expected?: string) {
+  async function nextPage(index: number, startVersion: string, expected?: string) {
     const feed = feeds[index]
     const request = ++sequence.current
     const previous = expected ?? feed.version
     const step = await feed.next(previous)
     if (!step.retryVersion && (step.summary || feed.version !== previous)) {
-      onListChange({ run, request, version: feed.version, summary: step.summary }, previous)
+      onListChange({ run, request, version: feed.version, summary: step.summary }, startVersion)
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
     setLaterSources(prev => retainedSources([...prev, ...step.sources]))
@@ -178,13 +178,16 @@ function FestivalList({
           </p>
           {groups.map((items, index) => {
             const count = summary.counts[index]
-            const stale = count > 0 && feeds[index].version !== version
+            const restart = count > 0 && feeds[index].version !== version ? version : undefined
+            // Compare every automatic replay with the version this group
+            // requested at the click, even after its own cursor advances.
+            const startVersion = restart ?? feeds[index].version
             if (!items.length && (!count || changedDay)) return null
             return (
               <EventGroup key={GROUPS[index]} title={GROUPS[index]} items={items} today={today}
                 count={staleCalendar ? undefined : count} initialHasMore={sections.pages[index].hasMore}
-                changedDay={changedDay} restart={stale ? version : undefined}
-                reloadLink={reloadLink} next={expected => nextPage(index, expected)} />
+                changedDay={changedDay} restart={restart}
+                reloadLink={reloadLink} next={expected => nextPage(index, startVersion, expected)} />
             )
           })}
           {changedDay && (staleCalendar || summary.counts.some((count, index) => count > groups[index].length)) && (
