@@ -470,6 +470,43 @@ it('shows the empty notice at zero total without cards', async () => {
   expect(host.textContent).toContain('조건에 맞는 행사가 없습니다')
 })
 
+it.each([true, false])('keeps focus when a split adds a row to another group (button still focused: %s)', async focused => {
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const ending = Array.from({ length: 5 }, (_, i) => fest(`end-${i}`))
+  const ongoing = { ...fest('A'), eventenddate: '20261210' }
+  const upcoming = { ...fest('B'), eventstartdate: '20261129', eventenddate: '20261210' }
+  const { groups, periods } = schedule([...ending, { ...ongoing, mergedIds: ['B'] }], filters, today)
+  await act(async () => root.render(
+    <FestivalGrid filters={filters} initialVersion="v1" sources={[]}
+      sections={{ today, pages: groups.map(group => groupPage(group, 1)), leads: [], periods }} />
+  ))
+
+  const updated = schedule([...ending, ongoing, upcoming], filters, today)
+  const summary = calendar(updated.periods, filters, today)
+  const reply = (row: FestivalItem) => fetchMock.mockResolvedValueOnce(Response.json({
+    items: [row], version: 'v2', hasMore: false, summary,
+  }))
+  reply(ending[4])
+  await act(async () => loadButton(0).click())
+  // B stays hidden as an alias until the ongoing group confirms A is separate.
+  reply(upcoming)
+  await act(async () => loadButton(2).click())
+  expect(cards()).not.toContain('B')
+
+  const button = loadButton(1)
+  const original = host.querySelector<HTMLAnchorElement>('a[href="/festivals/A"]')!
+  button.focus()
+  reply(ongoing)
+  await act(async () => {
+    button.click()
+    if (!focused) original.focus()
+  })
+  expect(loadButton(1)).toBeNull()
+  expect(cards()).toEqual([...ending.map(row => row.title), 'A', 'B'])
+  expect(document.activeElement?.getAttribute('href')).toBe(focused ? '/festivals/B' : '/festivals/A')
+})
+
 it.each([true, false])('preserves focus on cross-group replay (button still focused: %s)', async focused => {
   const dates: Record<string, [string, string]> = { moved: ['20261128', '20261210'] }
   for (let i = 0; i < 5; i++) dates[`end-${i}`] = ['20261128', '20261129']
