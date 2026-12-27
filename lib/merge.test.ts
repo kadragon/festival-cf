@@ -62,6 +62,18 @@ describe('mergeEvents', () => {
     expect(ids(merged)).toEqual(['tour-1', 'event-a'])
   })
 
+  it('allows district differences for a shared festival site or an exact venue match', () => {
+    const site = { title: '빛 축제', areacode: '서울' }
+    expect(mergeEvents([
+      row('fstvl', 'fstvl-a', { ...site, sigungucode: '종로구', addr2: '청계천 일원' }),
+      row('kcisa', '12', { ...site, sigungucode: '중구', addr2: '청계천' }),
+    ])).toHaveLength(1)
+    expect(mergeEvents([
+      row('event', 'event-a', { sigungucode: '중구', addr2: '해운대문화회관' }),
+      row('event', 'event-b', { sigungucode: '해운대구', addr2: '해운대 문화회관' }),
+    ])).toHaveLength(1)
+  })
+
   it('keeps performances in different cities apart despite a shared venue name', () => {
     const show = { title: '가족 음악회', areacode: '경기', addr2: '시민회관' }
     const merged = mergeEvents([
