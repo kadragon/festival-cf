@@ -8,13 +8,17 @@ vi.mock('@/lib/tourApi', async () => ({
   SOURCES: (await import('@/lib/sources/types')).SOURCES, fetchFestivalDetail,
 }))
 
-async function description(overview: string) {
+async function renderDetail(overview: string, start = '20261224', end = '20261231') {
   const detail: FestivalDetail = {
-    ...item({ contentid: '1', title: '송년 공연', sources: ['kcisa'], eventstartdate: '20261224', eventenddate: '20261231' }),
+    ...item({ contentid: '1', title: '송년 공연', sources: ['kcisa'], eventstartdate: start, eventenddate: end }),
     overview, homepage: '', price: '', playtime: '', age: '', organizer: '', booking: [],
   }
   fetchFestivalDetail.mockResolvedValue({ state: 'found', detail, storedAt: null })
-  const html = renderToStaticMarkup(await FestivalDetailPage({ params: Promise.resolve({ contentId: '1' }) }))
+  return renderToStaticMarkup(await FestivalDetailPage({ params: Promise.resolve({ contentId: '1' }) }))
+}
+
+async function description(overview: string) {
+  const html = await renderDetail(overview)
   return html.match(/<p class="whitespace-pre-line[^>]*>([\s\S]*?)<\/p>/)?.[1]
 }
 
@@ -29,4 +33,13 @@ it.each([
 
 it('leaves out a description that holds only tags', async () => {
   expect(await description('<p><br></p>')).toBeUndefined()
+})
+
+it.each([
+  ['20261224', '', '시작일', '2026.12.24'],
+  ['', '20261231', '종료일', '2026.12.31'],
+  ['20261224', '20261231', '기간', '2026.12.24 — 2026.12.31'],
+])('shows the supplied detail dates for %s to %s', async (start, end, label, value) => {
+  const html = await renderDetail('', start, end)
+  expect(html.match(/<dt[^>]*>([^<]+)<\/dt><dd[^>]*>([^<]+)<\/dd>/)?.slice(1)).toEqual([label, value])
 })

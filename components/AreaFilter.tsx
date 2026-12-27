@@ -10,7 +10,7 @@ import { DATES, KINDS, dateRange, filterParams, type Filters } from '@/lib/festi
 interface Props {
   filters: Filters
   today: string
-  days: { day: string; count: number }[]
+  days: { day: string; count?: number }[]
 }
 
 export default function AreaFilter({ filters, today, days }: Props) {
@@ -51,10 +51,10 @@ export default function AreaFilter({ filters, today, days }: Props) {
           <div className="days" role="group" aria-label="날짜별 행사 수">
             {days.map(({ day, count }) => (
               <button key={day} aria-pressed={selected.day === day}
-                aria-label={`${Number(day.slice(4, 6))}월 ${Number(day.slice(6))}일 ${weekday(day)}요일 ${count}건`}
+                aria-label={`${Number(day.slice(4, 6))}월 ${Number(day.slice(6))}일 ${weekday(day)}요일${count === undefined ? '' : ` ${count}건`}`}
                 className={cn(weekday(day) === '일' && 'sunday', to && day >= from && day <= to && 'in-range')}
                 onClick={() => select({ day: selected.day === day ? '' : day })}>
-                {weekday(day)}<b>{Number(day.slice(6))}</b>{count}건
+                {weekday(day)}<b>{Number(day.slice(6))}</b>{count === undefined ? '—' : `${count}건`}
               </button>
             ))}
           </div>

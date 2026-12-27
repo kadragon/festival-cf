@@ -36,8 +36,9 @@ interface ListProps extends Props {
   today: string
   summary: ReturnType<typeof calendar>
   mixed?: Snapshot
+  staleCalendar: boolean
   run: number
-  onListChange: (snapshot: Snapshot) => void
+  onListChange: (snapshot: Snapshot, expected: string) => void
 }
 
 /**
@@ -57,10 +58,20 @@ export default function FestivalGrid(props: Props) {
   const [latest, setLatest] = useState<Snapshot>()
   const mixed = latest?.run === first.run ? latest : undefined
   const summary = mixed?.summary?.days[0].day === today ? mixed.summary : initialSummary
+  // Only the initial snapshot has full periods for regrouping at midnight.
+  // A later calendar still knows individual dates inside its original strip.
+  const priorDays = mixed?.summary?.days
+  const staleCalendar = !!priorDays && priorDays[0].day < today
+  const days = staleCalendar
+    ? initialSummary.days.map(({ day }) => priorDays.find(entry => entry.day === day) ?? { day })
+    : summary.days
   // A late response must not overwrite a newer run or a sibling's newer counts.
-  const onListChange = useCallback((snapshot: Snapshot) => {
+  const onListChange = useCallback((snapshot: Snapshot, expected: string) => {
     setLatest(prev => {
       if (prev && (prev.run > snapshot.run || (prev.run === snapshot.run && prev.request > snapshot.request))) return prev
+      // A matching page can confirm the active calendar, but a concurrent
+      // page still on the old version cannot reinstate it.
+      if (snapshot.version === expected && (prev?.run !== snapshot.run || prev.version !== expected)) return prev
       return snapshot
     })
   }, [])
@@ -95,15 +106,21 @@ export default function FestivalGrid(props: Props) {
           </div>
         </div>
       )}
-      <AreaFilter filters={filters} today={today} days={summary.days} />
-      <FestivalList key={`${sections.today}:${first.run}`} {...props} mixed={mixed}
+      <AreaFilter filters={filters} today={today} days={days} />
+      <FestivalList key={`${sections.today}:${first.run}`} {...props} mixed={mixed} staleCalendar={staleCalendar}
         today={today} summary={summary} query={query} run={first.run} onListChange={onListChange} />
     </>
   )
 }
 
+// Credits stay with the first collected rows, but any retained page can be incomplete.
+function retainedSources(statuses: SourceStatus[]) {
+  const cut = new Set(statuses.filter(it => it.truncated).map(it => it.id))
+  return shownSources(statuses).map(it => cut.has(it.id) ? { ...it, truncated: true } : it)
+}
+
 function FestivalList({
-  sections, initialVersion, sources, query, filters, today, summary, mixed, run, onListChange,
+  sections, initialVersion, sources, query, filters, today, summary, mixed, staleCalendar, run, onListChange,
 }: ListProps) {
   const [loadedItems, setLoadedItems] = useState<FestivalItem[]>([])
   // The states of the sources on the later pages, in the order they arrived.
@@ -119,9 +136,9 @@ function FestivalList({
   const outdated = changedDay && (
     (!filters.day && (filters.date === 'today' || (filters.date !== 'all' && changedWeek))) ||
     (filters.day && filters.day < today) ||
-    (summary.total > 0 && groups.every(group => !group.length))
+    ((staleCalendar || summary.total > 0) && groups.every(group => !group.length))
   )
-  const allSources = shownSources([...sources, ...laterSources])
+  const allSources = retainedSources([...sources, ...laterSources])
 
   const reloadLink = useRef<HTMLAnchorElement>(null)
   const sequence = useRef(0)
@@ -131,11 +148,11 @@ function FestivalList({
     const request = ++sequence.current
     const previous = expected ?? feed.version
     const step = await feed.next(previous)
-    if (!step.retryVersion && feed.version !== previous) {
-      onListChange({ run, request, version: feed.version, summary: step.summary })
+    if (!step.retryVersion && (step.summary || feed.version !== previous)) {
+      onListChange({ run, request, version: feed.version, summary: step.summary }, previous)
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
-    setLaterSources(prev => shownSources([...prev, ...step.sources]))
+    setLaterSources(prev => retainedSources([...prev, ...step.sources]))
     return step
   }
 
@@ -149,7 +166,7 @@ function FestivalList({
         </div>
       ) : (
         <>
-          {mixed && (
+          {mixed && !staleCalendar && (
             <p role="status" className="mb-4 text-sm text-ink-soft">
               목록이 바뀌었습니다. 기존 행사는 유지하고 행사 수는 새 목록 기준으로 표시합니다.{' '}
               <a ref={reloadLink} className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
@@ -157,7 +174,7 @@ function FestivalList({
           )}
           <p className="summary" role="status">
             <b>{filters.day ? shortDate(filters.day) : DATES[filters.date]}</b> · {filters.area || '전국'} · {' '}
-            {filters.kind === 'all' ? '축제와 공연' : KINDS[filters.kind]} <b>{summary.total}건</b>
+            {filters.kind === 'all' ? '축제와 공연' : KINDS[filters.kind]} {!staleCalendar && <b>{summary.total}건</b>}
           </p>
           {groups.map((items, index) => {
             const count = summary.counts[index]
@@ -165,12 +182,12 @@ function FestivalList({
             if (!items.length && (!count || changedDay)) return null
             return (
               <EventGroup key={GROUPS[index]} title={GROUPS[index]} items={items} today={today}
-                count={count} initialHasMore={sections.pages[index].hasMore}
+                count={staleCalendar ? undefined : count} initialHasMore={sections.pages[index].hasMore}
                 changedDay={changedDay} restart={stale ? version : undefined}
                 reloadLink={reloadLink} next={expected => nextPage(index, expected)} />
             )
           })}
-          {changedDay && summary.counts.some((count, index) => count > groups[index].length) && (
+          {changedDay && (staleCalendar || summary.counts.some((count, index) => count > groups[index].length)) && (
             <p role="status" className="mb-4 text-center">
               날짜가 바뀌었습니다. <a className="text-vermilion underline" href={`/?${query}`}>새 목록 받기</a>
             </p>
@@ -193,7 +210,7 @@ interface GroupProps {
   title: string
   items: FestivalItem[]
   today: string
-  count: number
+  count?: number
   initialHasMore: boolean
   changedDay: boolean
   restart?: string
@@ -249,7 +266,7 @@ function EventGroup({ title, items, today, count, initialHasMore, changedDay, re
   return (
     <section>
       <div className="group-title">
-        <h2>{title}</h2><span>{count}건</span>
+        <h2>{title}</h2>{count !== undefined && <span>{count}건</span>}
       </div>
       <div ref={list} className="event-list">
         {items.map(item => <FestivalCard key={item.contentid} item={item} today={today} />)}

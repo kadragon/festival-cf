@@ -498,3 +498,97 @@ it.each([true, false])('preserves focus on cross-group replay (button still focu
   expect(reload?.textContent).toBe('새 목록 받기')
   expect(document.activeElement === (focused ? reload : original)).toBe(true)
 })
+
+it('keeps a new group reachable when a later page confirms the current version before a slow replay', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const ongoing = (title: string) => ({ ...fest(title), eventenddate: '20261210' })
+  const summary = calendar([...periods, ['20261128', '20261210'], ['20261129', '20261130']], filters, today)
+  const current = { version: 'v3', summary, hasMore: false }
+  fetchMock.mockResolvedValueOnce(Response.json({ ...current, items: ['now-3', 'now-4'].map(ongoing) }))
+  await act(async () => loadButton(1).click())
+
+  let answer!: (response: Response) => void
+  fetchMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+  await act(async () => loadButton(0).click())
+  fetchMock.mockResolvedValueOnce(Response.json({
+    ...current, items: ['new', 'now-0', 'now-1', 'now-2'].map(ongoing), hasMore: true,
+  }))
+  await act(async () => loadButton(1).click())
+  await act(async () => answer(Response.json({
+    version: 'v2', summary: calendar([...periods, ['20261128', '20261129']], filters, today),
+    items: ['extra', 'end-0', 'end-1', 'end-2'].map(fest), hasMore: true,
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('12건')
+  expect(loadButton(2)).toBeTruthy()
+  expect(cards()).toContain('extra')
+})
+
+it.each([true, false])('keeps the later Sunday calendar at midnight (row loaded: %s)', async loaded => {
+  const dates = Object.fromEntries(Array.from({ length: 5 }, (_, i): [string, [string, string]] =>
+    [String(i), ['20261128', '20261128']]))
+  const wait = await stayOpen('2026-11-28T23:59:00+09:00', '2026-11-29T00:00:00+09:00', dates)
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('area=서울'), today)
+  const summary = calendar([...Object.values(dates), [loaded ? today : '20261129', '20261129']], filters, today)
+  const items = [{ ...fest('4'), eventenddate: today }]
+  if (loaded) items.push(fest('new'))
+  fetchMock.mockResolvedValueOnce(Response.json({ items, version: 'v2', summary, hasMore: false }))
+  await act(async () => loadButton().click())
+  await wait()
+  expect(host.querySelector('.days button')?.getAttribute('aria-label')).toContain('11월 29일 일요일 1건')
+  expect(cards()).toEqual(loaded ? ['new'] : [])
+  expect(host.textContent).not.toContain('조건에 맞는 행사가 없습니다')
+  expect(host.textContent).toContain('날짜가 바뀌었습니다')
+  expect(count()).toBeUndefined()
+  expect(reloadLink()).toBe('/?area=%EC%84%9C%EC%9A%B8&date=weekend')
+})
+
+it('warns when a later collection is truncated while retaining the first collection credit', async () => {
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams(), today)
+  const items = ['a', 'b', 'c', 'd', 'e'].map(fest)
+  const { groups, leads, periods } = schedule(items, filters, today)
+  const source = { id: 'tour', state: 'ok', collectedAt: '2026-11-28T00:00:00.000Z', truncated: false } as const
+  await act(async () => root.render(
+    <FestivalGrid filters={filters} initialVersion="v1" sources={[source]}
+      sections={{ today, pages: groups.map(group => groupPage(group, 1)), leads, periods }} />
+  ))
+  expect(host.textContent).not.toContain('행사가 많아 일부가 빠졌을 수 있습니다')
+  fetchMock.mockResolvedValueOnce(Response.json({
+    items: [fest('e'), fest('f')], version: 'v2', hasMore: false,
+    summary: calendar([...periods, [today, '20261129']], filters, today),
+    sources: [{ ...source, collectedAt: '2026-11-28T06:00:00.000Z', truncated: true }],
+  }))
+  await act(async () => loadButton().click())
+  expect(host.textContent).toContain('행사가 많아 일부가 빠졌을 수 있습니다')
+  expect(host.querySelector('footer')?.textContent).toContain('09:00 기준')
+})
+
+it.each([true, false])('keeps a changed calendar across a concurrent unchanged page (old reply first: %s)', async oldFirst => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const changed = Response.json({
+    items: [{ ...fest('now-4'), eventenddate: '20261210' }], version: 'v2', hasMore: false,
+    summary: calendar([...periods, ['20261129', '20261130']], filters, today),
+  })
+  const unchanged = Response.json({
+    items: [fest('end-4')], version: 'v1', hasMore: false, summary: calendar(periods, filters, today),
+  })
+  const first = Promise.withResolvers<Response>()
+  const second = Promise.withResolvers<Response>()
+  fetchMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  await act(async () => loadButton(1).click())
+  await act(async () => loadButton(0).click())
+  const showChange = () => first.resolve(changed)
+  const showOriginal = () => second.resolve(unchanged)
+  await act(async () => oldFirst ? showOriginal() : showChange())
+  await act(async () => oldFirst ? showChange() : showOriginal())
+  expect(host.querySelector('.summary')?.textContent).toContain('11건')
+  expect(loadButton(2)).toBeTruthy()
+  expect(cards()).toHaveLength(10)
+})
