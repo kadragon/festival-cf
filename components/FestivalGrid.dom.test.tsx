@@ -498,3 +498,30 @@ it.each([true, false])('preserves focus on cross-group replay (button still focu
   expect(reload?.textContent).toBe('새 목록 받기')
   expect(document.activeElement === (focused ? reload : original)).toBe(true)
 })
+
+it('keeps a new group reachable when a later page confirms the current version before a slow replay', async () => {
+  const dates = await openTwoGroups()
+  const today = '20261128'
+  const filters = readFilters(new URLSearchParams('date=all'), today)
+  const periods = Object.values(dates)
+  const ongoing = (title: string) => ({ ...fest(title), eventenddate: '20261210' })
+  const summary = calendar([...periods, ['20261128', '20261210'], ['20261129', '20261130']], filters, today)
+  const current = { version: 'v3', summary, hasMore: false }
+  fetchMock.mockResolvedValueOnce(Response.json({ ...current, items: ['now-3', 'now-4'].map(ongoing) }))
+  await act(async () => loadButton(1).click())
+
+  let answer!: (response: Response) => void
+  fetchMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+  await act(async () => loadButton(0).click())
+  fetchMock.mockResolvedValueOnce(Response.json({
+    ...current, items: ['new', 'now-0', 'now-1', 'now-2'].map(ongoing), hasMore: true,
+  }))
+  await act(async () => loadButton(1).click())
+  await act(async () => answer(Response.json({
+    version: 'v2', summary: calendar([...periods, ['20261128', '20261129']], filters, today),
+    items: ['extra', 'end-0', 'end-1', 'end-2'].map(fest), hasMore: true,
+  })))
+  expect(host.querySelector('.summary')?.textContent).toContain('12건')
+  expect(loadButton(2)).toBeTruthy()
+  expect(cards()).toContain('extra')
+})

@@ -54,16 +54,21 @@ export default function FestivalGrid(props: Props) {
   const sameWeek = weekendRange(today).sunday === weekendRange(sections.today).sunday
   const leads = sameWeek ? sections.leads.filter(it => it.eventenddate >= today) : []
   const [first, setFirst] = useState({ sections, version, query, run: 0 })
-  const [latest, setLatest] = useState<Snapshot>()
-  const mixed = latest?.run === first.run ? latest : undefined
+  const [latest, setLatest] = useState<Snapshot & { changed: boolean }>()
+  const mixed = latest?.run === first.run && latest.changed ? latest : undefined
   const summary = mixed?.summary?.days[0].day === today ? mixed.summary : initialSummary
   // A late response must not overwrite a newer run or a sibling's newer counts.
   const onListChange = useCallback((snapshot: Snapshot) => {
     setLatest(prev => {
-      if (prev && (prev.run > snapshot.run || (prev.run === snapshot.run && prev.request > snapshot.request))) return prev
-      return snapshot
+      if (prev && prev.run > snapshot.run) return prev
+      const current = prev?.run === snapshot.run ? prev : undefined
+      const changed = current?.changed || snapshot.version !== version
+      // Even a same-version page confirms its calendar. Keep rows from a
+      // slower response, but never let it withdraw a newly confirmed group.
+      const newest = current && current.request > snapshot.request ? current : snapshot
+      return { ...newest, changed }
     })
-  }, [])
+  }, [version])
   if (first.sections !== sections) {
     const same = first.version === version && first.query === query && !mixed
     setFirst({ sections, version, query, run: same ? first.run : first.run + 1 })
@@ -131,7 +136,7 @@ function FestivalList({
     const request = ++sequence.current
     const previous = expected ?? feed.version
     const step = await feed.next(previous)
-    if (!step.retryVersion && feed.version !== previous) {
+    if (!step.retryVersion && (step.summary || feed.version !== previous)) {
       onListChange({ run, request, version: feed.version, summary: step.summary })
     }
     if (step.items.length) setLoadedItems(prev => [...prev, ...step.items])
