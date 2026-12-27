@@ -2,7 +2,7 @@ import { regionFromQuery } from './areaCodes'
 import { offsetDay, weekendRange } from './date'
 import type { FestivalItem } from './sources/types'
 
-function isValidYmd(s: string): boolean {
+export function isValidYmd(s: string): boolean {
   if (!/^\d{8}$/.test(s)) return false
   const y = Number(s.slice(0, 4))
   const m = Number(s.slice(4, 6))

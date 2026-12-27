@@ -323,6 +323,13 @@ describe('KOPIS', () => {
     })
   })
 
+  it('preserves booking query parameters inside CDATA', async () => {
+    const url = 'https://ticket.example/p?show=27&contentsCode=1'
+    const booking = `<relates><relate><relateurl><![CDATA[${url}]]></relateurl></relate></relates>`
+    fetchMock.mockResolvedValue(kopisXml(kopisRow('PF123', booking)))
+    expect((await (await load()).detail!('PF123'))?.booking).toEqual([{ name: '예매처', url }])
+  })
+
   it('shows the performance when the venue lookup fails', async () => {
     fetchMock.mockResolvedValueOnce(kopisXml(kopisRow('PF285965', extra))).mockResolvedValue(new Response('', { status: 400 }))
     expect(await (await load()).detail!('PF285965')).toMatchObject({ addr1: '서울특별시', price: '전석 30,000원' })

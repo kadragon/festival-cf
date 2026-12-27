@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { regionFromQuery } from './areaCodes'
 import { todayStr } from './date'
-import { type calendar, filterEligibleFestivals, orderFestivals } from './festivals'
+import { type calendar, filterEligibleFestivals, isValidYmd, orderFestivals } from './festivals'
 import { mergeEvents } from './merge'
 import { findStored, loadSource, type SourceStatus } from './snapshot'
 import { parseEventId } from './sources/ids'
@@ -37,9 +37,9 @@ const PAGE_SIZE = 50
 
 const kcisaClosed = (today = todayStr()) => today >= KCISA_END
 
-const load = (id: SourceId) => {
+const load = (id: SourceId, contentid?: string) => {
   const { adapter, ttl } = REGISTRY[id]
-  return loadSource(id, { ttl, collect: adapter.collect })
+  return loadSource(id, { ttl, collect: adapter.collect, contentid })
 }
 
 /**
@@ -68,7 +68,7 @@ function listFields(source: SourceItem): FestivalItem {
 /** Every current and upcoming event of a region, merged across the sources. */
 export async function fetchFestivals(area: string) {
   const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
-  const loaded = await Promise.all(active.map(load))
+  const loaded = await Promise.all(active.map(id => load(id)))
   // Loading can cross the midnight when numeric links start returning 410.
   const today = todayStr()
   const results = loaded.filter(({ id }) => id !== 'kcisa' || !kcisaClosed(today))
@@ -111,17 +111,20 @@ export type FestivalLookup =
 function toDetail(source: SourceItem): FestivalDetail {
   return {
     overview: '', homepage: '', price: '', playtime: '', age: '', organizer: '', booking: [], ...source,
+    eventstartdate: isValidYmd(source.eventstartdate) ? source.eventstartdate : '',
+    eventenddate: isValidYmd(source.eventenddate) ? source.eventenddate : '',
   }
 }
 
 export async function fetchFestivalDetail(contentid: string): Promise<FestivalLookup> {
   const id = parseEventId(contentid)
   if (!id) return { state: 'missing' }
-  if (id.source === 'kcisa' && kcisaClosed()) return { state: 'retired' }
+  const retired = () => id.source === 'kcisa' && kcisaClosed()
+  if (retired()) return { state: 'retired' }
 
   const { adapter, excludes } = REGISTRY[id.source]
   if (!adapter.detail) {
-    const { items, state, collectedAt, truncated } = await load(id.source)
+    const { items, state, collectedAt, truncated } = await load(id.source, contentid)
     const found = items.find(it => it.contentid === contentid)
     if (found && excludes?.(found)) return { state: 'missing' }
     if (found) return { state: 'found', detail: toDetail(found), storedAt: state === 'stale' ? collectedAt : null }
@@ -131,9 +134,11 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
   }
   try {
     const detail = await adapter.detail(id.nativeId)
+    if (retired()) return { state: 'retired' }
     return detail ? { state: 'found', detail: toDetail(detail), storedAt: null } : { state: 'missing' }
   } catch (err) {
-    const stored = await findStored(id.source, contentid)
+    const stored = retired() ? null : await findStored(id.source, contentid)
+    if (retired()) return { state: 'retired' }
     if (!stored) throw err
     console.warn('[tourApi] detail unavailable, using the stored row:', err instanceof Error ? err.message : 'unknown')
     return { state: 'found', detail: toDetail(fromSnapshot(stored.item)), storedAt: new Date(stored.collectedAt).toISOString() }

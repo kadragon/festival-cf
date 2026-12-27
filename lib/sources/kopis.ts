@@ -17,8 +17,9 @@ async function request(path: string, params: Record<string, string>, mode: Reque
   const { KOPIS_API_KEY: key } = await readEnv()
   if (!key) throw new NotConfiguredError('KOPIS_API_KEY not configured')
   const xml = await getTextWithRetry('KOPIS', `${BASE}/${path}?${new URLSearchParams({ service: key, ...params })}`, mode)
-  // Booking links can hold a bare ampersand.
-  const { dbs } = parseXml('KOPIS', xml.replace(/&(?!#?\w+;)/g, '&amp;'))
+  // Repair bare ampersands in booking links only outside literal CDATA.
+  const escaped = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>|&(?!#?\w+;)/g, match => match === '&' ? '&amp;' : match)
+  const { dbs } = parseXml('KOPIS', escaped)
   if (dbs === undefined) throw new Error('Missing KOPIS result')
   const rows: Fields[] = dbs?.db ?? []
   // KOPIS reports errors as a row of an HTTP 200 response.

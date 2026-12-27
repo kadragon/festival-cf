@@ -316,10 +316,41 @@ describe('fetchFestivalDetail', () => {
     expect(await fetchFestivalDetail('kopis-PF285965')).toMatchObject({ detail: { ...empty, booking: [] } })
   })
 
+  it.each([
+    ['20261301', '20270103', '', '20270103'],
+    ['20261230', '20270229', '20261230', ''],
+  ])('omits impossible dates in detail output for %s to %s', async (start, end, eventstartdate, eventenddate) => {
+    routes.KorService2 = () => tourJson({ item: [{ ...tourRow, eventstartdate: start, eventenddate: end }] }, 1)
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail('tour-2612918')).toMatchObject({
+      state: 'found', detail: { eventstartdate, eventenddate },
+    })
+  })
+
   it('sends a bare number to KCISA only', async () => {
     const { fetchFestivalDetail } = await api()
     expect(await fetchFestivalDetail('384565')).toMatchObject({ state: 'found', detail: { sources: ['kcisa'] } })
     expect(fetchMock.mock.calls.map(([url]) => String(url)).every(url => url.includes('cultureinfo/detail2'))).toBe(true)
+  })
+
+  it.each([
+    ['live detail', ALL_KEYS, () => kcisaXml(kcisaRow)],
+    ['no record', ALL_KEYS, () => kcisaXml('', 0)],
+    ['direct failure', ALL_KEYS, down],
+    ['proxy failure', CURRENT_KEYS, down],
+  ] as const)('returns 410 when KCISA closes during a lookup with %s', async (_, env, respond) => {
+    vi.setSystemTime(new Date('2027-02-11T23:59:59+09:00'))
+    routes.cultureinfo = () => {
+      vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
+      return respond()
+    }
+    await api(env)
+    const { GET } = await import('@/app/api/festivals/[contentId]/route')
+    const response = await GET(new NextRequest('https://example.org/api/festivals/384565'), {
+      params: Promise.resolve({ contentId: '384565' }),
+    })
+    expect.soft(response.status).toBe(410)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('retires KCISA links without any request once the portal is closed', async () => {
@@ -333,6 +364,17 @@ describe('fetchFestivalDetail', () => {
       expect(await (await api()).fetchFestivalDetail(id)).toEqual({ state: 'missing' })
       expect(fetchMock).not.toHaveBeenCalled()
     })
+
+  it('keeps a confirmed TourAPI festival when the introduction has no rows', async () => {
+    const { fetchFestivalDetail } = await api()
+    fetchMock.mockImplementation(async url => String(url).includes('detailCommon2')
+      ? tourJson({ item: [{ contentid: '42', contenttypeid: '15', title: '빛 축제', overview: '빛의 거리' }] }, 1)
+      : tourJson('', 0))
+    expect(await fetchFestivalDetail('tour-42')).toMatchObject({
+      state: 'found', storedAt: null,
+      detail: { title: '빛 축제', overview: '빛의 거리', eventstartdate: '', eventenddate: '' },
+    })
+  })
 
   it('keeps the second TourAPI address line in the address when live detail fails', async () => {
     const { fetchFestivals, fetchFestivalDetail } = await api()
@@ -352,6 +394,26 @@ describe('fetchFestivalDetail', () => {
       state: 'found', storedAt: '2026-12-24T03:00:00.000Z', detail: { title: '리턴 [대학로]' },
     })
     await expect(fetchFestivalDetail('kopis-PF999')).rejects.toThrow('KOPIS')
+  })
+
+  it.each([
+    ['event', 'event-0123456789abcdef'],
+    ['kopis', 'kopis-PF123'],
+  ] as const)('opens a new %s link when the local snapshot predates the shared one', async (source, contentid) => {
+    storeSnapshot(source, [])
+    const { fetchFestivals, fetchFestivalDetail } = await api()
+    await fetchFestivals('')
+
+    // Another Worker published the linked event within the minute of local caching.
+    vi.setSystemTime(Date.now() + 1000)
+    storeSnapshot(source, [item({
+      contentid, title: '새 공연', sources: [source], eventstartdate: '20261225', eventenddate: '20261226',
+    })])
+    routes['kopis.or.kr'] = down
+    expect(await fetchFestivalDetail(contentid)).toMatchObject({
+      state: 'found', detail: { contentid, title: '새 공연' },
+      storedAt: source === 'kopis' ? new Date().toISOString() : null,
+    })
   })
 
   it('does not call a standard data link missing while the source is down', async () => {
