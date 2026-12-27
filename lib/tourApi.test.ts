@@ -268,6 +268,21 @@ describe('fetchFestivals', () => {
     expect(new Set(pages.flatMap(it => it.items.map(row => row.contentid))).size).toBe(124)
   })
 
+  it('drops retired links when loading the list crosses the KCISA cutoff', async () => {
+    vi.setSystemTime(new Date('2027-02-11T23:59:59+09:00'))
+    storeSnapshot('kcisa', [item({
+      contentid: '7', title: '행사', sources: ['kcisa'], eventstartdate: '20270211', eventenddate: '20270213',
+    })])
+    routes.KorService2 = () => {
+      vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
+      return tourJson({ item: [{ ...tourRow, eventenddate: '20270213' }] }, 1)
+    }
+    const { items, sources, today } = await (await api()).fetchFestivals('')
+    expect(today).toBe('20270212')
+    expect(items.map(it => it.contentid)).toEqual(['tour-2612918'])
+    expect(states(sources)).not.toHaveProperty('kcisa')
+  })
+
   it('stops asking KCISA on the day the portal closes', async () => {
     vi.setSystemTime(new Date('2027-02-11T23:59:00+09:00'))
     expect(states((await (await api()).fetchFestivals('')).sources)).toHaveProperty('kcisa')

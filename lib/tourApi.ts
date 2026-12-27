@@ -35,7 +35,7 @@ const REGISTRY: Record<SourceId, {
 
 const PAGE_SIZE = 50
 
-const kcisaClosed = () => todayStr() >= KCISA_END
+const kcisaClosed = (today = todayStr()) => today >= KCISA_END
 
 const load = (id: SourceId) => {
   const { adapter, ttl } = REGISTRY[id]
@@ -68,10 +68,12 @@ function listFields(source: SourceItem): FestivalItem {
 /** Every current and upcoming event of a region, merged across the sources. */
 export async function fetchFestivals(area: string) {
   const active = SOURCE_IDS.filter(id => id !== 'kcisa' || !kcisaClosed())
-  const results = await Promise.all(active.map(load))
+  const loaded = await Promise.all(active.map(load))
+  // Loading can cross the midnight when numeric links start returning 410.
+  const today = todayStr()
+  const results = loaded.filter(({ id }) => id !== 'kcisa' || !kcisaClosed(today))
   const region = regionFromQuery(area)
   const listed = results.flatMap(({ id, items }) => items.filter(it => !REGISTRY[id].excludes?.(it)).map(listFields))
-  const today = todayStr()
   const current = filterEligibleFestivals(mergeEvents(listed), today)
   // An empty source next to a failed one does not prove that there are no events.
   const failed = results.some(it => it.state === 'error' || it.state === 'stale')
