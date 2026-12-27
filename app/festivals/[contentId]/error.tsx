@@ -25,7 +25,7 @@ export default function FestivalDetailError({ error, reset }: Props) {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4">
-      <div className="text-center">
+      <div role="alert" className="text-center">
         <h1 className="mb-2 font-bold text-xl text-ink">행사 정보를 불러오지 못했습니다</h1>
         <p className="text-sm text-ink-soft">
           잠시 후 다시 시도해 주세요
@@ -33,6 +33,7 @@ export default function FestivalDetailError({ error, reset }: Props) {
       </div>
       <div className="flex gap-3">
         <button
+          autoFocus
           onClick={handleReset}
           className="action primary"
         >
