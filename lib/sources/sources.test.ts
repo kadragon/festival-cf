@@ -491,3 +491,21 @@ describe('KOPIS', () => {
     expect(await (await load()).detail!('PF285965')).toMatchObject({ addr1: '서울특별시', price: '전석 30,000원' })
   })
 })
+
+it('retries a mismatched KOPIS venue without replacing the show location', async () => {
+  freeze()
+  stubServer({ KOPIS_API_KEY: 'test' })
+  const { fetchFestivalDetail } = await import('../tourApi')
+  let venueCalls = 0
+  fetchMock.mockImplementation(async url => {
+    if (new URL(String(url)).pathname.endsWith('/pblprfr/PF1')) return kopisXml(kopisRow('PF1', '<mt10id>FC1</mt10id>'))
+    return kopisXml(++venueCalls === 1
+      ? '<db><mt10id>FC2</mt10id><adres>다른 공연장</adres><lo>128</lo><la>36</la></db>'
+      : '<db><mt10id>FC1</mt10id><adres>공연장 주소</adres></db>')
+  })
+  expect.soft(await fetchFestivalDetail('kopis-PF1')).toMatchObject({
+    state: 'found', detail: { addr1: '서울특별시', mapx: '', mapy: '' },
+  })
+  expect(await fetchFestivalDetail('kopis-PF1')).toMatchObject({ detail: { addr1: '공연장 주소' } })
+  expect(venueCalls).toBe(2)
+})

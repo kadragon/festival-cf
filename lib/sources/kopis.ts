@@ -62,6 +62,8 @@ const showDetail = cacheDetail('kopis:pblprfr', async id => {
 
 const venueDetail = cacheDetail('kopis:prfplc', async id => {
   const [row] = await request(`prfplc/${id}`, {}, 'detail')
+  const venueId = text(row?.mt10id)
+  if (venueId && venueId !== id) throw new Error('Unexpected KOPIS venue ID')
   return row ?? null
 })
 
