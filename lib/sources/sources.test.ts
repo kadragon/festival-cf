@@ -42,6 +42,23 @@ describe('TourAPI', () => {
     expect(await tour.collect()).toEqual({ items: [], truncated: false })
   })
 
+  it('keeps page offsets stable across KST midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-24T23:59:59+09:00'))
+    fetchMock.mockImplementation(async url => {
+      const params = new URL(String(url)).searchParams
+      const page = Number(params.get('pageNo'))
+      // The older window includes an ended row before the two current ones.
+      const current = ['1', '2'].map(contentid => ({ ...tourRow, contentid }))
+      const rows = params.get('eventStartDate') === '20251224'
+        ? [{ ...tourRow, eventstartdate: '20251224', eventenddate: '20251224' }, ...current]
+        : current
+      vi.setSystemTime(new Date('2026-12-25T00:00:00+09:00'))
+      return tourJson({ item: rows.slice(page - 1, page) }, rows.length)
+    })
+    const { items } = await (await load()).collect()
+    expect(items.map(it => it.contentid)).toEqual(['tour-1', 'tour-2'])
+  })
+
   it('pages on by the number of rows the service allows', async () => {
     fetchMock.mockImplementation(async url => {
       const page = Number(new URL(String(url)).searchParams.get('pageNo'))

@@ -65,10 +65,11 @@ export function tourLocation(row: SourceItem, venue = '') {
 
 export const tour: SourceAdapter = {
   async collect() {
+    const eventStartDate = daysFromNowStr(-LOOK_BACK_DAYS)
     let size = PAGE_SIZE
     const { rows, truncated } = await collectPages(async page => {
       const { rows, total } = await request('searchFestival2', {
-        eventStartDate: daysFromNowStr(-LOOK_BACK_DAYS), arrange: 'A',
+        eventStartDate, arrange: 'A',
         numOfRows: String(size), pageNo: String(page),
       }, 'collect')
       if (!Number.isInteger(total)) throw new Error('Invalid TourAPI totalCount')
