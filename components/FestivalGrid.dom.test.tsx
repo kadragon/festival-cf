@@ -40,9 +40,9 @@ afterEach(async () => {
 })
 
 /** The first page as the server sends it, also when the chosen region is pressed again. */
-const open = (version: string, titles: string[], hasMore: boolean) => act(async () => root.render(
+const open = (version: string, titles: string[], hasMore: boolean, query = '') => act(async () => root.render(
   <FestivalGrid
-    filters={readFilters(new URLSearchParams(), '20261128')}
+    filters={readFilters(new URLSearchParams(query), '20261128')}
     sections={{
       today: '20261128', leads: [],
       pages: [{ items: titles.map(fest), hasMore }, groupPage([], 1), groupPage([], 1)],
@@ -64,6 +64,16 @@ async function expand(version: string, titles: string[], hasMore = false) {
 
 const cards = () => [...host.querySelectorAll('h3')].map(it => it.textContent)
 const weekendButton = () => host.querySelectorAll<HTMLButtonElement>('.presets button')[1]
+
+it('announces the new count in an existing live region when filters replace the list', async () => {
+  await open('v1', ['a'], false)
+  const statuses = [...host.querySelectorAll('[role=status]')]
+  const filter = weekendButton()
+  filter.focus()
+  await open('v2', [], false, 'area=제주')
+  expect(statuses.some(node => node.isConnected && node.textContent?.includes('0건'))).toBe(true)
+  expect(document.activeElement === filter).toBe(true)
+})
 
 it('starts again from the new first page when the list changed', async () => {
   await open('v1', ['a', 'b'], true)
