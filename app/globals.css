@@ -202,4 +202,7 @@ header.wrap { height: 60px; }
     grid-template-columns: minmax(0, 1fr);
   }
   .kinds button { flex: 1; padding-inline: 4px; }
+  .event-row { grid-template-columns: 58px minmax(0, 1fr); row-gap: 8px; }
+  .event-row > div { grid-area: 1 / 2 / 3 / 3; }
+  .event-row .poster { width: 58px; height: 58px; }
 }
