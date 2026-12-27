@@ -194,3 +194,12 @@ header.wrap { height: 60px; }
   .date-block b { font-size: 27px; }
   .detail .poster:not(.whole) { height: 200px; }
 }
+
+@media (max-width: 360px) {
+  .filters { position: static; }
+  .filter-layout {
+    grid-template-areas: "presets" "days" "region" "kinds";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kinds button { flex: 1; padding-inline: 4px; }
+}
