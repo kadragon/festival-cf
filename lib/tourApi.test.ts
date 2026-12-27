@@ -316,6 +316,17 @@ describe('fetchFestivalDetail', () => {
     expect(await fetchFestivalDetail('kopis-PF285965')).toMatchObject({ detail: { ...empty, booking: [] } })
   })
 
+  it.each([
+    ['20261301', '20270103', '', '20270103'],
+    ['20261230', '20270229', '20261230', ''],
+  ])('omits impossible dates in detail output for %s to %s', async (start, end, eventstartdate, eventenddate) => {
+    routes.KorService2 = () => tourJson({ item: [{ ...tourRow, eventstartdate: start, eventenddate: end }] }, 1)
+    const { fetchFestivalDetail } = await api()
+    expect(await fetchFestivalDetail('tour-2612918')).toMatchObject({
+      state: 'found', detail: { eventstartdate, eventenddate },
+    })
+  })
+
   it('sends a bare number to KCISA only', async () => {
     const { fetchFestivalDetail } = await api()
     expect(await fetchFestivalDetail('384565')).toMatchObject({ state: 'found', detail: { sources: ['kcisa'] } })

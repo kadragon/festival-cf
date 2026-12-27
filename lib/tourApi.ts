@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { regionFromQuery } from './areaCodes'
 import { todayStr } from './date'
-import { type calendar, filterEligibleFestivals, orderFestivals } from './festivals'
+import { type calendar, filterEligibleFestivals, isValidYmd, orderFestivals } from './festivals'
 import { mergeEvents } from './merge'
 import { findStored, loadSource, type SourceStatus } from './snapshot'
 import { parseEventId } from './sources/ids'
@@ -111,6 +111,8 @@ export type FestivalLookup =
 function toDetail(source: SourceItem): FestivalDetail {
   return {
     overview: '', homepage: '', price: '', playtime: '', age: '', organizer: '', booking: [], ...source,
+    eventstartdate: isValidYmd(source.eventstartdate) ? source.eventstartdate : '',
+    eventenddate: isValidYmd(source.eventenddate) ? source.eventenddate : '',
   }
 }
 
