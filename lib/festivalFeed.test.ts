@@ -144,3 +144,25 @@ it('tracks independent offsets and shares merged IDs when events change groups',
     'page=3&group=0&date=all', 'page=1&group=1&date=all',
   ])
 })
+
+it.each([true, false])('shows a former alias when the same list now holds two shows (alias first: %s)', async aliasFirst => {
+  const concert = (id: string, venue: string, district: string) => fest(id, {
+    sources: ['event'], title: '가족 음악회', addr2: venue, areacode: '경기', sigungucode: district,
+    eventstartdate: '20261224', eventenddate: '20261225',
+  })
+  const first = concert('event-a', '시민회관', '수원시')
+  const second = concert('event-b', '안양시민회관', '안양시')
+  const feed = feedOf([first])
+  // An earlier page gains an alias before the source supplies its district.
+  answer(mergeEvents([first, { ...second, sigungucode: '' }]), 'v2')
+  expect((await feed.next()).items).toEqual([])
+  // The updated list now reports both IDs independently, on separate pages.
+  const split = mergeEvents([first, second])
+  if (aliasFirst) split.reverse()
+  answer(split.slice(0, 1), 'v3')
+  answer(split.slice(1), 'v3')
+  answer(split, 'v3', false)
+  const shown = []
+  for (let i = 0; i < 3; i++) shown.push(...(await feed.next()).items)
+  expect(shown).toEqual([second])
+})
