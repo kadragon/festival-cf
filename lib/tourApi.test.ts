@@ -333,6 +333,26 @@ describe('fetchFestivalDetail', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url)).every(url => url.includes('cultureinfo/detail2'))).toBe(true)
   })
 
+  it.each([
+    ['live detail', ALL_KEYS, () => kcisaXml(kcisaRow)],
+    ['no record', ALL_KEYS, () => kcisaXml('', 0)],
+    ['direct failure', ALL_KEYS, down],
+    ['proxy failure', CURRENT_KEYS, down],
+  ] as const)('returns 410 when KCISA closes during a lookup with %s', async (_, env, respond) => {
+    vi.setSystemTime(new Date('2027-02-11T23:59:59+09:00'))
+    routes.cultureinfo = () => {
+      vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
+      return respond()
+    }
+    await api(env)
+    const { GET } = await import('@/app/api/festivals/[contentId]/route')
+    const response = await GET(new NextRequest('https://example.org/api/festivals/384565'), {
+      params: Promise.resolve({ contentId: '384565' }),
+    })
+    expect.soft(response.status).toBe(410)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('retires KCISA links without any request once the portal is closed', async () => {
     vi.setSystemTime(new Date('2027-02-12T00:00:00+09:00'))
     expect(await (await api()).fetchFestivalDetail('384565')).toEqual({ state: 'retired' })

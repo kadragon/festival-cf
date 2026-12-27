@@ -1,3 +1,4 @@
+import { todayStr } from '../date'
 import { regionFromAddress } from '../areaCodes'
 import { decodeEntities, imageUrl, webUrl } from './fields'
 import { eventId } from './ids'
@@ -36,7 +37,8 @@ function parseResponse(xml: string, operation: Operation) {
 }
 
 async function request(operation: Operation, params: Record<string, string>, mode: RequestMode) {
-  return parseResponse(await requestGateway('KCISA', `/B553457/cultureinfo/${operation}`, params, mode), operation)
+  const canRetry = mode === 'detail' ? () => todayStr() < KCISA_END : undefined
+  return parseResponse(await requestGateway('KCISA', `/B553457/cultureinfo/${operation}`, params, mode, canRetry), operation)
 }
 
 function festival(row: RecordFields): SourceItem {

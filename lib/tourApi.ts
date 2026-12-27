@@ -119,7 +119,8 @@ function toDetail(source: SourceItem): FestivalDetail {
 export async function fetchFestivalDetail(contentid: string): Promise<FestivalLookup> {
   const id = parseEventId(contentid)
   if (!id) return { state: 'missing' }
-  if (id.source === 'kcisa' && kcisaClosed()) return { state: 'retired' }
+  const retired = () => id.source === 'kcisa' && kcisaClosed()
+  if (retired()) return { state: 'retired' }
 
   const { adapter, excludes } = REGISTRY[id.source]
   if (!adapter.detail) {
@@ -133,9 +134,11 @@ export async function fetchFestivalDetail(contentid: string): Promise<FestivalLo
   }
   try {
     const detail = await adapter.detail(id.nativeId)
+    if (retired()) return { state: 'retired' }
     return detail ? { state: 'found', detail: toDetail(detail), storedAt: null } : { state: 'missing' }
   } catch (err) {
-    const stored = await findStored(id.source, contentid)
+    const stored = retired() ? null : await findStored(id.source, contentid)
+    if (retired()) return { state: 'retired' }
     if (!stored) throw err
     console.warn('[tourApi] detail unavailable, using the stored row:', err instanceof Error ? err.message : 'unknown')
     return { state: 'found', detail: toDetail(fromSnapshot(stored.item)), storedAt: new Date(stored.collectedAt).toISOString() }

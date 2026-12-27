@@ -79,11 +79,13 @@ async function getText(
 }
 
 /** Run once more after a retryable failure. */
-export async function getTextWithRetry(source: string, url: string, mode: RequestMode): Promise<string> {
+export async function getTextWithRetry(
+  source: string, url: string, mode: RequestMode, canRetry?: () => boolean
+): Promise<string> {
   try {
     return await getText(source, url, mode)
   } catch (err) {
-    if (!(err instanceof RetryableError)) throw err
+    if (!(err instanceof RetryableError) || canRetry?.() === false) throw err
     console.warn('[sources] retrying:', err.message)
     return getText(source, url, mode)
   }
@@ -96,11 +98,11 @@ function directUrl(base: string, params: Record<string, string>, key: string) {
 
 /** Call a data.go.kr operation without the proxy, once more after a retryable failure. */
 export async function requestDirect(
-  source: string, url: string, params: Record<string, string>, mode: RequestMode
+  source: string, url: string, params: Record<string, string>, mode: RequestMode, canRetry?: () => boolean
 ): Promise<string> {
   const { DATA_GO_KR_APIKEY: key } = await readEnv()
   if (!key) throw new NotConfiguredError('DATA_GO_KR_APIKEY not configured')
-  return getTextWithRetry(source, directUrl(url, params, key), mode)
+  return getTextWithRetry(source, directUrl(url, params, key), mode, canRetry)
 }
 
 /**
@@ -109,7 +111,7 @@ export async function requestDirect(
  * route for the dataset, which it has for KCISA and not for TourAPI.
  */
 export async function requestGateway(
-  source: string, path: string, params: Record<string, string>, mode: RequestMode
+  source: string, path: string, params: Record<string, string>, mode: RequestMode, canRetry?: () => boolean
 ): Promise<string> {
   const env = await readEnv()
   const { OPEN_DATA_API_PROXY_URL: proxy, OPEN_DATA_X_API_KEY: proxyKey, DATA_GO_KR_APIKEY: key } = env
@@ -117,13 +119,13 @@ export async function requestGateway(
     throw new Error('Both OPEN_DATA_API_PROXY_URL and OPEN_DATA_X_API_KEY must be set together')
   }
   const url = `https://apis.data.go.kr${path}`
-  if (!proxy || !proxyKey) return requestDirect(source, url, params, mode)
+  if (!proxy || !proxyKey) return requestDirect(source, url, params, mode, canRetry)
   try {
     return await getText(source, `${proxy.replace(/\/$/, '')}${path}?${new URLSearchParams(params)}`, mode, {
       'x-api-key': proxyKey,
     })
   } catch (err) {
-    if (!key || !(err instanceof RetryableError)) throw err
+    if (!key || !(err instanceof RetryableError) || canRetry?.() === false) throw err
     console.warn('[sources] proxy unavailable, using direct access:', err.message)
     return getText(source, directUrl(url, params, key), mode)
   }
