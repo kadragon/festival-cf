@@ -5,7 +5,7 @@
   --color-ink: #17233f;
   --color-ink-soft: #56607a;
   --color-line: #dcdfe6;
-  --color-vermilion: #cf3318;
+  --color-vermilion: #cd3318;
   --color-teal: #0f6b5c;
   --color-tint: #fdeee9;
   --color-mist: #eef0f4;
@@ -177,6 +177,7 @@ header.wrap { height: 60px; }
   .filters:has(.presets :focus-visible) { top: 0; }
   .filter-layout { grid-template-areas: "presets presets" "days days" "region kinds"; }
   .presets :focus-visible, .days :focus-visible { outline-offset: -3px; }
+  .days [aria-pressed=true]:focus-visible { outline-color: white; outline-offset: -5px; }
   .lead:focus-visible { outline: none; }
   .lead:focus-visible > div { outline: 3px solid var(--color-vermilion); }
   .regions { display: none; }
@@ -193,4 +194,16 @@ header.wrap { height: 60px; }
   .date-block { font-size: 13px; }
   .date-block b { font-size: 27px; }
   .detail .poster:not(.whole) { height: 200px; }
+}
+
+@media (max-width: 360px) {
+  .filters { position: static; }
+  .filter-layout {
+    grid-template-areas: "presets" "days" "region" "kinds";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kinds button { flex: 1; padding-inline: 4px; }
+  .event-row { grid-template-columns: 58px minmax(0, 1fr); row-gap: 8px; }
+  .event-row > div { grid-area: 1 / 2 / 3 / 3; }
+  .event-row .poster { width: 58px; height: 58px; }
 }

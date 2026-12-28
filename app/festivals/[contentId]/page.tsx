@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import DetailHero from '@/components/DetailHero'
@@ -10,9 +11,17 @@ interface Props {
   params: Promise<{ contentId: string }>
 }
 
+const getDetail = cache(fetchFestivalDetail)
+
+export async function generateMetadata({ params }: Props) {
+  const { contentId } = await params
+  const result = await getDetail(contentId)
+  return result.state === 'found' ? { title: `${result.detail.title} — 축제소식` } : {}
+}
+
 export default async function FestivalDetail({ params }: Props) {
   const { contentId } = await params
-  const result = await fetchFestivalDetail(contentId)
+  const result = await getDetail(contentId)
   if (result.state === 'missing') notFound()
   if (result.state === 'retired') {
     return (

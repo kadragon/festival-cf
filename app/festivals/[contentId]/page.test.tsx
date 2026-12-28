@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { item, type FestivalDetail } from '@/lib/sources/types'
-import FestivalDetailPage from './page'
+import FestivalDetailPage, { generateMetadata } from './page'
 
 const { fetchFestivalDetail } = vi.hoisted(() => ({ fetchFestivalDetail: vi.fn() }))
 vi.mock('@/lib/tourApi', async () => ({
@@ -42,4 +42,10 @@ it.each([
 ])('shows the supplied detail dates for %s to %s', async (start, end, label, value) => {
   const html = await renderDetail('', start, end)
   expect(html.match(/<dt[^>]*>([^<]+)<\/dt><dd[^>]*>([^<]+)<\/dd>/)?.slice(1)).toEqual([label, value])
+})
+
+it('identifies the event in the page title used for route announcements', async () => {
+  await renderDetail('')
+  const metadata = await generateMetadata({ params: Promise.resolve({ contentId: '1' }) })
+  expect(metadata.title).toContain('송년 공연')
 })

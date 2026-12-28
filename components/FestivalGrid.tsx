@@ -111,6 +111,12 @@ export default function FestivalGrid(props: Props) {
         </div>
       )}
       <AreaFilter filters={filters} today={today} days={days} />
+      {/* The visible summary remounts with the list. Keep its filter announcement live across runs. */}
+      <div role="status" className="sr-only">
+        {first.run > 0 && !mixed && today === sections.today && (
+          <span key={query}>조건에 맞는 행사 {summary.total}건</span>
+        )}
+      </div>
       <FestivalList key={`${sections.today}:${first.run}`} {...props} mixed={mixed} staleCalendar={staleCalendar}
         today={today} summary={summary} query={query} run={first.run} onListChange={onListChange} />
     </>

@@ -13,6 +13,13 @@ interface Props {
   days: { day: string; count?: number }[]
 }
 
+// Tab can leave a partly visible button clipped at the edge of a scrollable row.
+function revealFilter({ currentTarget }: React.FocusEvent<HTMLButtonElement>) {
+  if (currentTarget.matches(':focus-visible')) {
+    currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
 export default function AreaFilter({ filters, today, days }: Props) {
   const router = useRouter()
   const anchor = useRef<HTMLDivElement>(null)
@@ -44,13 +51,13 @@ export default function AreaFilter({ filters, today, days }: Props) {
         <div className="wrap filter-layout">
           <div className="presets" role="group" aria-label="기간">
             {(Object.keys(DATES) as Filters['date'][]).map(date => (
-              <button key={date} className="chip" aria-pressed={!selected.day && selected.date === date}
+              <button key={date} onFocus={revealFilter} className="chip" aria-pressed={!selected.day && selected.date === date}
                 onClick={() => select({ date, day: '' })}>{DATES[date]}</button>
             ))}
           </div>
           <div className="days" role="group" aria-label="날짜별 행사 수">
             {days.map(({ day, count }) => (
-              <button key={day} aria-pressed={selected.day === day}
+              <button key={day} onFocus={revealFilter} aria-pressed={selected.day === day}
                 aria-label={`${Number(day.slice(4, 6))}월 ${Number(day.slice(6))}일 ${weekday(day)}요일${count === undefined ? '' : ` ${count}건`}`}
                 className={cn(weekday(day) === '일' && 'sunday', to && day >= from && day <= to && 'in-range')}
                 onClick={() => select({ day: selected.day === day ? '' : day })}>
