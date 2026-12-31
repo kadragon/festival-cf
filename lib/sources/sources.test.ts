@@ -256,9 +256,9 @@ describe('transport', () => {
   it('retries a server error once and never leaks the key', async () => {
     stubServer({ DATA_GO_KR_APIKEY: key })
     fetchMock.mockRejectedValue(new TypeError(`fetch failed: https://apis.data.go.kr/?serviceKey=${key}`))
-    const error = await (await import('./tour')).tour.collect().catch(err => err)
+    await expect((await import('./tour')).tour.collect()).rejects.toThrow(/^TourAPI TypeError$/)
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(JSON.stringify([error.message, vi.mocked(console.warn).mock.calls])).not.toContain(key)
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(key)
   })
 
   it('does not retry a refusal when its body stream breaks', async () => {

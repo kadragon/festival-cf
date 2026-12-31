@@ -33,12 +33,6 @@ export function weekendRange(today = todayStr()): { saturday: string; sunday: st
   return { saturday: toYmd(addDays(sunday, -1)), sunday: toYmd(sunday) }
 }
 
-/** YYYYMMDD → "MM.DD" */
-export function formatMonthDay(yyyymmdd: string): string {
-  if (!yyyymmdd || yyyymmdd.length < 8) return ''
-  return `${yyyymmdd.slice(4, 6)}.${yyyymmdd.slice(6, 8)}`
-}
-
 export function formatDate(yyyymmdd: string): string {
   if (!yyyymmdd || yyyymmdd.length < 8) return ''
   return `${yyyymmdd.slice(0, 4)}.${yyyymmdd.slice(4, 6)}.${yyyymmdd.slice(6, 8)}`
