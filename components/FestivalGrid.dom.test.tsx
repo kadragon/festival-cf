@@ -71,8 +71,14 @@ it('announces the new count in an existing live region when filters replace the 
   const filter = weekendButton()
   filter.focus()
   await open('v2', [], false, 'area=제주')
-  expect(statuses.some(node => node.isConnected && node.textContent?.includes('0건'))).toBe(true)
+  const announcement = statuses.find(node => node.isConnected && node.textContent === '조건에 맞는 행사 0건')
+  expect(announcement).toBeDefined()
   expect(document.activeElement === filter).toBe(true)
+
+  await open('v3', ['b', 'c'], false, 'area=서울')
+  expect(announcement?.isConnected).toBe(true)
+  expect(announcement?.textContent).toBe('조건에 맞는 행사 2건')
+  expect(host.querySelector('.summary')?.textContent).toContain('2건')
 })
 
 it('starts again from the new first page when the list changed', async () => {
